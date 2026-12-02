@@ -284,3 +284,158 @@ In questo modo però **il guest OS coopera con l'hypervisor**, anziché comporta
 es. Xen, che però supporta anche modalità di virtualizzazione completa.
 
 <img src="imgs/1_17.png" alt="Virtualization Layer" width="400"/>
+
+## Issues to address for System-Level Virtualization
+Per capire i problemi derivativi dalla virtualizzazione delle istruzioni, partiamo da un'architettura non virtualizzata.  
+
+Le architetture dei processori prevedono diversi livelli di protezione, detti **protection rings**, che stabiliscono quali operazioni possono essere svolte dal software in base al suo livello di privilegio.  
+
+Nell'x86 si hanno 4 lvl di protezione, dal Ring 0 al 3:
+- **Ring 0** == **Supervisor Mode**, livello più privilegiato che permette di accedere senza restrizioni alle risorse del sistema. Qui viene eseguito il kernel del SO.
+- **Ring 3** == **User Mode**, dove vengono eseguite le applicazioni utente (least privileged).
+
+<img src="imgs/1_18.png" alt="Virtualization Layer" width="400"/>
+
+Ricordiamo esempi di operazioni privilegiate: disabilitare gli interrupt, modificare i registri di controllo della CPU, accesso diretto alle porte dei dispositivi I/O, configurazione dei timer di sistema...
+
+---
+
+Con l'introduzione della virtualizzazione, è l'**hypervisor** a dover mantenere il controllo delle risorse hardware fisiche.  
+
+Con la virtualizzazione tradizionale senza supporto hardware specifico per la virtualizzazione --> **l'hypervisor deve essere eseguito nel Ring 0, pertanto il SO Guest deve essere spostato in un livello meno privilegiato**.  
+Questo introduce due problemi fondamentali:
+1. **Ring Deprivileging Problem**: il SO guest viene in un ring diverso da quello per cui è stato progettato; il kernel che stava nel Ring 0 ora non può più eseguire direttamente le istruzioni privilegiate --> **il Guest OS perde parte dei suoi privilegi**
+2. **Ring Compression Problem**: si verifica se il SO Guest e le applicazioni vengono eseguiti nello stesso Ring (es. Ring 3) --> **viene a meno la separazione normalmente garantita tra kernel e applicazioni** --> il guest OS deve ricorrere a ulteriori meccanismi per garantire la protezione delle proprie risorse rispetto alle applicazioni
+
+### Trap-and-Emulate
+Ci concentriamo ora sul **ring deprivileging**: dobbiamo trovare un modo perché il SO Guest possa richiedere l'esecuzione di istruzioni privilegiate.
+
+Un modo per risolvere il problema è usare il meccanismo **trap-and-emulate**: si trasferisce il controllo all'hypervisor ogni volta che il SO Guest tenta di eseguire un'istruzione privilegiata, e l'hypervisor si occupa di emularne il comportamento sul sistema fisico:
+1. il Guest OS tenta di eseguire un'istruzione privilegiata, es. `lidt` (load interrupt descriptor table)
+2. si genera un'eccezione (**trap**) che trasferisce il controllo al VMM/hypervisor. Quest'ultimo allora effettua un **safety check** per verificare che l'operazione richiesta possa essere effettuata in sicurezza
+3. Se l'operazione è consentita --> l'hypervisor **emula** il comportamento dell'istruzione richiesta sul sistema fisico --> il risultato è restituito al Guest OS che riprende l'esecuzione.
+
+<img src="imgs/1_19.png" alt="Virtualization Layer" width="400"/>
+
+Invece le **istruzioni non privilegiate** non generano trap e vengono eseguite direttamente sul sistema fisico, senza intervento dell'hypervisor, di modo da limitare l'overhead della virtualizzazione.
+
+Il trap-and-emulate ha una **forte limitazione**: in alcune architetture certe istruzioni non generano trap quando vengono eseguite in un livello meno privilegiato ma dovrebbero essere controllate dall'hypervisor... queste istruzioni sono dette **sensitive non-privileged instructions**
+
+### Popek and Goldberg Theorem
+Questa problematica è formalmente descritta dal **teorema di Popek e Goldberg** (1974), per capirlo si introducono anzitutto i **Popek and Goldberg Virtualization Requirements** (i.e. condizioni affinché una VMM possa realizzare una virtualizzazione corretta ed efficiente):
+1. **Equivalence** == un programma eseguito sotto controllo di un Virtual Machine Monitor deve presentare un comportamento **equivalente** a quello che avrebbe se fosse eseguito direttamente su macchina fisica equivalente (comportamento equivalente a livello funzionale, possono chiaramente esserci differenze a livello di prestazioni)
+2. **Resource Control** == il VMM deve mantenere controllo completo delle risorse virtualizzate --> una VM non deve poter accedere/modificate risorse fisiche che non le sono state assegnate
+3. **Efficiency** == una frazione statisticamente significativa delle istruzioni macchina deve poter essere eseguita direttamente dalla CPU, senza intervento del VMM
+
+Inoltre ricordiamo la differenza tra istruzioni appartenenti all'Instruction Set Architecture (ISA):
+- **Privileged Instructions** == istruzioni eseguibili correttamente solo in **supervisor mode** e che generano trap se eseguite in **user mode**
+- **Sensitive Instructions** == istruzioni che modificano o rilevano lo stato della CPU o del sistema, due categorie in base al loro effetto o dipendenza dallo stato del sistema:
+   1. **Control-Sensitive Instructions** se modificano la configurazione o lo stato del sistema (es. configurazione degli interrupt o della tabella delle pagine)
+   2. **Behavior-Sensitive Instructions** se il loro comportamento dipende dallo stato/configurazione del sistema, e che possono quindi rilevare info sullo stato della CPU
+- **Innocuous Instructions** == istruzioni che non sono né sensitive né privileged --> possono essere eseguite senza mettere a rischio il controllo delle risorse da parte del VMM (es. operazione aritmetica tra registri generali)
+ 
+La differenza fondamentale tra istruzioni sensibili e privilegiate è che le sensibili **non generano necessariamente trap quando eseguite in un ring meno privilegiato**.  
+Alcune istruzioni sensibili possono essere privilegiate. 
+
+A questo punto entra quindi in gioco il **Teorema di Popek e Goldberg**:  
+**un'architettura è virtualizzabile se tutte le istruzioni sensitive sono anche privilegiate** $S \subseteq P$.
+
+<img src="imgs/1_20.png" alt="Virtualization Layer" width="400"/>
+
+Se infatti tutte le istruzioni sono sensibili sono anche privilegiate allora generano necessariamente trap quando eseguite in un ring meno privilegiato --> l'hypervisor può quindi intercettare tutte le istruzioni che potrebbero alterare/rilevare lo stato del sistema, mantenendo pieno controllo delle risorse.
+
+(N.B. il "NOT VIRTUALIZABLE" in figura non indica che se esiste istruzione sensibile non privilegiata allora l'architettura non è virtualizzabile in senso assoluto, ma che non lo è nel senso tradizionale via trap-and-emulate --> esistono comunque tecniche alternative per virtualizzare architetture di questo tipo!)
+
+Purtroppo esistono molte architetture che presentano istruzioni sensibili non privilegiate, ad es. x86 con `pushf` (push flags sullo stack in RAM) e altre; in MIPS i registri `$k0` e `$k1` sono accessibili anche in user mode, in ARM alcune istruzioni in user-mode hanno comportamento indefinito...
+
+## Solutions for virtualizing sensitive instructions
+Allora il VMM deve poter virtualizzare anche le istruzioni sensibili non privilegiate, che sono problematiche poiché come detto accedono direttamente alla CPU senza controllo dell'hypervisor.
+
+Esistono tre possibili soluzioni:
+1. **Hardware-assisted virtualization** (*hardware level*) --> l'hypervisor sfrutta funzionalità hardware della CPU progettate appositamente per la virtualizzazione, al fine di intercettare sia le istruzioni privilegiate che quelle sensibili non privilegiate.  
+2. **Fast Binary Translation** (*software level*) --> l'hypervisor intercetta e riscrive le istruzioni problematiche *on-the-fly*
+3. **Paravirtualization** --> il Guest OS viene modificato per evitare o neutralizzare le istruzioni sensibili non privilegiate
+
+Tutte le tre soluzioni hanno l'obiettivo di fare in modo che l'hypervisor intervenga se necessario per gestire un'istruzione sensibile.  
+Ciò che cambia è **chi si accorge che l'hypervisor deve intervenire, e come viene rischiesto il suo intervento**.
+
+<img src="imgs/1_21.png" alt="Virtualization Layer" width="400"/>
+
+Mentre le prime due soluzioni appartengono alla **full virtualization**, la terza rappresenta l'approccio alternativo di **paravirtualizzazione**.
+
+### Hardware-assisted CPU virtualization
+Qui l'idea fondamentale è **che si introduce un nuovo livello di privilegio per l'hypervisor**, superiore a quello del kernel del SO.
+
+Si introducono due nuove modalità operative della CPU:
+1. **Root Mode** --> modalità dove viene eseguito l'hypervisor
+2. **Non-Root Mode** --> modalità dove vengono eseguiti i SO e le relative applicazioni
+
+Entrambe le modalità supportano i 4 protection rings dell'architettura x86 --> sia l'hypervisor che il guest OS sono eseguiti nel Ring 0, ma in modalità operative diverse!
+
+<img src="imgs/1_22.png" alt="Virtualization Layer" width="400"/>
+
+Il Guest OS viene quindi eseguito nel suo Ring originario, senza però avere lo stesso controllo sull'hardware fisico dell'hypervisor.
+
+Questa soluzione quindi **elimina entrambi i problemi di ring deprivileging e compression introdotti dalla virtualizzazione tradizionale**.
+
+---
+
+Immaginiamo che il guest OS sia in esecuzione in non-root mode e tenti di eseguire un'istruzione privilegiata/sensibile che richiede intervento del VMM --> **la CPU interrompe automaticamente l'esecuzione del guest e trasferisce il controllo all'hypervisor**, passando da non-root a root mode, secondo un'operazione detta **VM exit**.
+
+**L'hypervisor gestisce quindi l'operazione richiesta**, mantenendo il controllo dell'esecuzione tramite apposite strutture dati in memoria (*VM control data structures*) e una volta terminata la gestione, restituisce il controllo alla VM tramite un'operazione detta **VM entry**.
+
+<img src="imgs/1_23.png" alt="Virtualization Layer" width="400"/>
+
+Quindi è direttamente la CPU a rilevare necessità d'intervento dell'hypervisor.
+
+Il supporto hardware alla virtualizzazione è stato introdotto nei processori a partire dal 2005 circa, es. Intel VT-x e AMD-V.  
+Nelle architetture che non dispongono di tali estensioni, bisogna ricorrere alle altre due soluzioni.
+
+### Fast Binary Translation
+Questa è una soluzione livello software, e la più antica tra le tre considerate: è stata introdotta prima che fosse disponibile il supporto hardware alla virtualizzazione.
+
+L'hypervisor analizza (*scans*) il codice binario prima dell'esecuzione, identificando blocchi di codice con istruzioni problematiche (privilegiate o sensibili non privilegiate) --> li sostituisce con **blocchi di codice funzionalmente equivalenti**, con istruzioni che però notificano l'hypervisor in caso di necessità d'intervento.
+
+In questo modo quando il nuovo blocco viene eseguito, l'hypervisor può intervenire per gestire l'operazione.
+
+Chiaramente l'analisi e traduzione runtime del codice binario introducono forte **overhead computazionale** --> per ridurlo si sfrutta il principio di **località temporale** (se un codice è stato eseguito, è probabile che venga eseguito di nuovo in un intervallo di tempo breve) --> si memorizzano in una **translation cache** i blocchi già tradotti, per riutilizzarli in caso di necessità.
+
+<img src="imgs/1_24.png" alt="Virtualization Layer" width="400"/>
+
+L'architettura di virtualizzazione resta quella tradizionale, con l'hypervisor in Ring 0 e il guest OS in Ring inferiore. 
+
+Gli svantaggi principali sono **complessità maggiore del VMM** (che deve implementare i meccanismi di analisi, traduzione dinamica e caching --> maggiore superficie di attacco) e **overhead significativo** che implica **prestazioni peggiori w.r.t. hardware-assisted virtualization**.
+
+Storicamente, prima dell'introduzione del supporto hardware, le soluzioni di virtualizzazione basate su binary translation potevano comportare un aumento significativo dei tempi di esecuzione, anche dell'ordine del 20–30%
+
+### Paravirtualization
+A differenza dell'hardware assisted e della fast binary, la paravirtualizzazione rappresenta una forma di **non-transparent virtualization** --> il guest OS deve essere consapevole di essere eseguito in un ambiente virtualizzato. 
+
+In particolare sappiamo che il guest OS deve esser modificato per interagire con la **Virtual Hardware API** esposta dall'hypervisor.  
+L'idea consiste nel sostituire le istruzioni non virtualizzabili (tra cui le sensibili non privilegiate) con chiamate dirette all'hypervisor, dette **hypercalls**.
+
+Un'**hypercall** è una trap software tramite cui il guest OS trasferisce il controllo all'hypervisor per richiedere l'esecuzione di una certa operazione --> il concetto è del tutto analogo a quello di system call (dove l'applicazione richiede al kernel del SO l'esecuzione di un'operazione privilegiata):
+$$\text{Hypercall}:\text{Hypervisor} = \text{System Call}:\text{Kernel}$$
+
+<img src="imgs/1_25.png" alt="Virtualization Layer" width="400"/>
+
+Quindi in questo approccio è il **guest OS a richiedere esplicitamente l'intervento dell'hypervisor.**
+ 
+La motivazione storica dietro la paravirtualizzazione è efficienza: prima del supporto hardware la full virtualization via binary translation introducevano overhead significativo --> con la paravirtualizzazione si accetta di modificare l'OS guest in cambio di una soluzione più semplice ed efficiente.  
+
+Un caso fondamentale è rappresentato da **Xen**, hypervisor nato nell'ambito di ricerca a Cambridge.
+
+**Vantaggi**:
+- **Semplicità w.r.t. full virtualization su hardware senza supporto specifico** (non servono meccanismi di traduzione e analisi dinamica per intercettare le istruzioni sensibili non privilegiate) --> **lower runtime overhead w.r.t. fast binary translation**
+- **Non richiede supporto hardware specifico**
+
+**Svantaggi**:
+- **Richiede accesso al codice sorgente del guest OS** per poterlo modificare e renderlo paravirtualizzato (*PV-enabled*).  
+Ciò è problematico specialmente per i SO proprietari
+- **Maintenance overhead**: ogni versione del SO paravirtualizzato deve essere mantenuta separatamente --> ad ogni nuova release, può esser necessario adattarla alla Virtual API esposta dal VMM
+
+Inoltre un OS paravirtualizzato, se volessi portarlo fuori dall'ambiente virtualizzato, non può essere eseguito bare-metal dato che non è più in grado di interagire con l'hardware fisico senza l'intervento dell'hypervisor.
+
+<img src="imgs/1_26.png" alt="Virtualization Layer" width="400"/>
+
+## VMM: architettura e scheduling
