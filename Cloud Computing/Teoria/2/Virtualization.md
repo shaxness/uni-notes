@@ -436,6 +436,27 @@ Ciò è problematico specialmente per i SO proprietari
 
 Inoltre un OS paravirtualizzato, se volessi portarlo fuori dall'ambiente virtualizzato, non può essere eseguito bare-metal dato che non è più in grado di interagire con l'hardware fisico senza l'intervento dell'hypervisor.
 
+<img src="imgs/1_27.png" alt="Virtualization Layer" width="400"/>
+
 <img src="imgs/1_26.png" alt="Virtualization Layer" width="400"/>
 
 ## VMM: architettura e scheduling
+Dopo aver analizzato le tecniche usate per virtualizzare l'esecuzione delle istruzioni, consideriamo l'architettura interna di una VMM. Si identificano tre moduli fondamentali (*main modules*):
+1. **Dispatcher**: è l'entry point del VMM, r*esponsabile quindi di ricevere le richieste dalle VM e indirizzarle al modulo o routine appropriato per la gestione* (è quindi il dispatcher a occuparsi di instradare la gestione di un'istruzione privilegiata)
+2. **Scheduler**: viene invocato dal dispatcher quando una VM richiede le risorse del sistema --> è *responsabile di decidere come allocare le risorse hardware tra le molteplici VM* (es. scheduling delle vCPUs sulle CPU fisiche)
+3. **Interpreter**: *responsabile di eseguire la routine appropriata per ciascuna istruzione privilegiata che deve esser gestita dal VMM*, con il compito quindi di emulare il comportamento dell'istruzione sul sistema fisico
+
+Focalizzandosi sul **VMM CPU scheduler**: in un ambiente virtualizzato ogni guest OS vede una o più **vCPUs**.  
+Le CPU fisiche dell'host (**pCPUs**) devono essere condivise tra le diverse VM, realizzando un **multiplexing delle risorse computazionali**.
+
+Mentre in un ambiente non virtualizzato è il SO a dover decidere quali processi eseguire sulle CPU fisiche disponibili, in uno virtualizzato **c'è un ulteriore livello di scheduling**:
+- il **guest OS scheduler** decide quali processi eseguire sulle vCPUs disponibili
+- il **VMM scheduler** decide quali vCPUs eseguire sulle pCPUs dell'host
+
+$$\text{Processes} \xrightarrow{\text{guest OS scheduler}} \text{vCPUs} \xrightarrow{\text{VMM scheduler}} \text{pCPUs}$$
+
+<img src="imgs/1_28.png" alt="Virtualization Layer" width="400"/>
+
+Vediamo una possibile soluzione sul **come schedulare vCPUs sulle pCPUs** analizzando il caso di studio dell'hypervisor Xen.
+
+### Case Study: Xen Hypervisor
