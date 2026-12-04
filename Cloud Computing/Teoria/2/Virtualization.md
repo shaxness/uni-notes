@@ -460,3 +460,272 @@ $$\text{Processes} \xrightarrow{\text{guest OS scheduler}} \text{vCPUs} \xrighta
 Vediamo una possibile soluzione sul **come schedulare vCPUs sulle pCPUs** analizzando il caso di studio dell'hypervisor Xen.
 
 ### Case Study: Xen Hypervisor
+**Xen** è un hypervisor open source di tipo 1 (*System VMM* --> bare-metal) caratterizzato da architettura a **microkernel**.
+
+Nato a Cambridge a fine anni '90 ed è stato usato molto in ambito Cloud Computing (AWS e Alibaba) e sistemi embedded.  
+Xen supporta diverse modalità di virtualizzazione:
+- **PV** paravirtualization
+- **HVM** hardware-assisted virtualization 
+- **PV-HVM** ossia soluzioni ibride che combinano le due tecniche.
+
+Xen nasce in particolare per supportare la paravirtualizzazione, dato che allora non era disponibile il supporto hardware alla virtualizzazione --> in generale il SO interagisce con l'hypervasor tramite **hypercall API** e si gestiscono diverse operazioni, tra cui istruzioni privilegiate, page table updates, I/O device access, operazioni di interrupt e timer...  
+Questo approccio sappiamo bene richiedere SO e driver che supportino la paravirtualizzazione (es. Linux).
+
+#### Xen Architecture
+Xen è caratterizzato da un'architettura **thin/microkernel hypervisor**: si mantengono nell'hypervisor solo le funzionalità essenziali della virtualizzazione, **demandando le altre funzionalità ad un dominio privilegiato (Dom0)**.
+
+In Xen le VM sono chiamate **domains**. Si distinguono quindi due tipi di domini:
+- **DomU** == *unprivileged guest domains*: sono le VM tradizionali
+- **Dom0** == *privileged control domain*: VM speciale, responsabile della gestione e supporto agli altri domini
+
+<img src="imgs/1_29.png" alt="Virtualization Layer" width="400"/>
+
+Lo Xen hypervisor è eseguito direttamente sull'hardware e contiene le funzionalità fondamentali per la virtualizzazione, in particolare gestisce **vCPU scheduling, memory management, interrupt handling e i timer**.  
+
+A differenza di un hypervisor monolitico quindi, essendo a microkernel, i device driver vengono eseguiti esternamente all'hypervisor, **riducendo così la sua complessità e la superficie di attacco**.
+
+---
+
+I **DomU** sono le VM tradizionali eseguite sopra Xen --> non hanno i privilegi necessari per accedere direttamente all'hardware fisico o alle funzionalità I/O --> per utilizzare queste risorse devono avvalersi dei meccanismi di virtualizzazione forniti dal Dom0.
+
+Il **Dom0** è il dominio avente privilegi che le DomU non possiedono. Le sue responsabilità principali sono *contenere i device driver nativi*, *effettuare il multiplexing delle operazioni I/O per i DomU*, *gestire l'accesso diretto all'hardware* e in generale **eseguire i servizi di gestione delle VM**.  
+In Xen tradizionale il Dom0 è obbligatorio e avviato durante il boot del sistema.
+
+Nel Dom0 sono presenti tre servizi fondamentali:
+- **XenStore XS** == storage condiviso di tipo **key-value**, usato per memorizzare i parametri di configurazione dell'ambiente virtualizzato
+- **Toolstack TS** == responsabile del ciclo di vita delle VM (*VM lifecycle management*) --> attraverso di esso operazioni come creazione, terminazione, sospensione, migrazione... delle VM
+- **Device emulation DE** == responsabile dell'emulazione dei dispositivi hardware usati dalle VM
+
+#### Xen and Paravirtualization
+Nelle moderne implementazioni di Xen, la paravirtualizzazione non è più la modalità preferita per virtualizzare la CPU --> quando l'hardware supporta la virtualizzazione si preferisce usare l'**Hardware-assisted Virtualization (HVM)**.
+
+Tuttavia la paravirtualizzazione continua a rivestire un ruolo importante *per la virtualizzazione delle operazioni I/O*: Xen usa dispositivi esclusivamente virtuali (**virtual-only devices**) e driver paravirtualizzati (**PV drivers**) al fine di **evitare i costi associati all'emulazione tradizionale dei dispositivi hardware** (dove con dispositivi hardware si intende principalmente quelli di I/O tipo schede di rete, schede grafiche, controller USB, dischi..).
+
+Ciò permette di ottenere operazioni I/O più efficienti --> tipicamente ciò che si fa in questo senso è usare HVM per la virtualizzazione della CPU e PV per la virtualizzazione delle operazioni I/O.
+
+---
+
+Riassumendo l'importanza di Xen:
+- Primo hypervisor a contribuire alla diffusione della paravirtualizzazione
+- Ha influenzato lo sviluppoo di hypervisor moderni in ambito cloud, come per AWS e Google
+- Esempio di architettura minimale a microkernel
+- Usato ancora in ambienti security-sensitive e nei sistemi embedded (in quest'ultimo caso il motivo è che ogni microservizio magari può essere eseguito in una VM separata nell'host embedded, e usare Xen favorisce strong isolation, reduced attack surface e footprint molto ridotta)
+
+#### Xen Credit Scheduler
+Vediamo ora come Xen affronta il problema di scheduling delle vCPUs sulle pCPUs dell'host, si analizza in particolare il meccanismo di scheduling **Credit Scheduler**.
+
+Le tre proprietà fondamentali che si vogliono ottenere in generale attraverso uno scheduler sono:
+1. **Fairness** == ciascun dominio deve ricevere una quota equa del tempo della CPU fisica. In caso di pesi diversi, la quota è proporzionale al peso assegnato al dominio.
+2. **Work-conserving** == nessuna CPU fisica dovrebbe rimanere inattiva (*idle*) se esistono CPU virtuali pronte per essere eseguite
+3. **Low latency** == il meccanismo di scheduling non deve introdurre un overhead eccessivo nel decidere quale vCPU debba essere eseguita
+
+Secondo la politica di Credit Scheduler, due parametri fondamentali:
+- **Weight** == peso associato al dominio --> determina la quota relativa (*relative share*) di tempo di CPU. Il valore di default è $weight = 256$
+- **Cap** == parametro *opzionale* che permette di stabilire un upper bound alla quantità di CPU utilizzabile da un dominio:
+   - **Cap = 0** --> no limite massimo; il dominio può usare ulteriore tempo di CPU rispetto alla quota determinata dal proprio weight, *se tale tempo non è richiesto dagli altri domini* --> lo scheduler può quindi comportarsi come **work conserving**
+   - **Cap > 0** --> c'è un limite massimo sulla quantità utilizzabile dal dominio che non può essere superata, anche quando non ci sono altri domini che richiedono tempo di CPU 
+
+es. Cap = 50% significa che il dominio può usare al massimo il 50% della CPU fisica, 200 se può usare capacità equivalente a due pCPUs etc.. 
+
+es. due domini, uno con weight = 256 e l'altro con weight = 512, dovrebbero quindi ricevere rispettivamente 1/3 e 2/3 del tempo di CPU disponibile.
+
+es. due domini con stessa weight 256, ma il primo con cap = 10% --> il cap limita il Dom1 a usare al max 10% della CPU --> il Dom2 se non ha cap può usare fino al 90% della CPU.  
+Se invece il primo ha cap oltre il 50%, comunque può usare al max il 50% della CPU, dato che il secondo dominio ha lo stesso weight e quindi la quota relativa è 50%.
+
+---
+
+Il funzionamento del credit scheduler è il seguente.  
+Anzitutto ciascuna vCPU riceve dei crediti proporzionali al proprio weight. Durante l'esecuzione sulla CPU fisica, la vCPU consuma progressivamente i crediti che aveva assegnati.
+
+In funzione del numero di crediti residui, una vCPU può appartenere a due categorie: **UNDER** se la quantità di crediti residui è $\ge 0$ oppure **OVER**:
+$$\text{Priority} = \begin{cases}\text{UNDER} & \text{if } \text{credits} \ge 0\\\text{OVER} & \text{if } \text{credits} < 0\end{cases}$$
+
+A questo punto ciascuna CPU fisica mantiene una propria coda di CPU virtuali pronte ad essere eseguite, dette **runqueue**.  
+Ognuna di esse è organizzata in base alla priorità --> **prima le UNDER vCPUs, poi le OVER vCPUs**.
+
+All'interno di ciascuna categoria si adotta una politica di scheduling **round-robin** --> non c'è un ordine intrinseco all'interno della categoria.  
+
+Le vCPUs OVER potranno essere eseguite solo quando non sono più presenti vCPUs UNDER nella runqueue della CPU fisica, in questo modo si rispetta il principio **work-conserving**.
+
+<img src="imgs/1_30.png" alt="Virtualization Layer" width="400"/>
+
+Lo scheduler usa un **time slice** per l'esecuzione di ciascuna vCPU pari a *30 ms*, e per ogni slice la vCPU consuma dei crediti.  
+Alla fine dello slice lo scheduling viene ripetuto selezionando la prossima vCPU eleggibile.
+
+---
+
+Quando una vCPU diventa runnable, viene inserita nella runqueue dell pCPU a cui è associata (*home pCPU*). 
+
+L'associazione tra vCPU e pCPU non è necessariamente fissa --> una vCPU può essere spostata in un'altra CPU fisica per migliorare ad es. il **load balancing** tra le CPU fisiche.
+
+Immaginando infatti una situazione dove una pCPU ha terminato tutto il lavoro nella sua runqueue e un'altra pCPU che ha ancora diverse vCPUs da eseguire --> per evidatre che la prima resti idle, Xen usa il seguente meccanismo di **load balancing**:
+1. prima di entrare in idle, una CPU fisica controlla se nelle runqueue delle altre pCPUs ci sono vCPUs **UNDER** pronte per essere eseguite 
+2. se presenti ed eleggibili per la migrazione, una di queste può essere spostata ed eseguita sulla CPU che altrimenti sarebbe rimasta inattiva --> ancora **work-conserving**, ma stavolta quando si hanno molteplici CPU fisiche
+
+---
+
+## Memory Virtualization
+Dopo aver analizzato la virtualizzazione della CPU, passiamo alla **virtualizzazione della memoria**.
+
+Anche in un ambiente non virtualizzato esiste già una forma di virtualizzazione della memoria, realizzata dal SO tramite il meccanismo di memoria virtuale.  
+Come sappiamo ciascun processo ha un proprio spazio di indirizzamento virtuale, e usa quegli indirizzi per accedere alla memoria.  
+Questi indirizzi devono essere tradotti in quelli fisici della RAM della macchina tramite la **Page Table** (*single-level memory mapping*, si ha un solo livello di traduzione tra indirizzi virtuali e fisici).
+$$VA \xrightarrow{\text{Page Table}} PA$$
+
+Per rendere efficiente questo meccanismo si usano due componenti fondamentali:
+- **MMU Memory Management Unit**, il componente hardware responsabile della traduzione degli indirizzi virtuali in fisici e i relativi controlli di accesso
+- **TLB Translation Lookaside Buffer**, una cache usata per memorizzare le traduzioni più recenti
+
+---
+
+In un ambiente virtualizzato ogni VM condivide la stessa memoria fisica dell'host --> il VMM deve partizionare la memoria fisica, allocando porzioni di memoria alle diverse VM e garantendone un isolamento --> serve un doppio livello di traduzione degli indirizzi: **two-level memory mapping**:
+$$GVA \rightarrow GPA \rightarrow HPA$$
+
+<img src="imgs/1_31.png" alt="Virtualization Layer" width="400"/>
+
+Mentre il primo lvl di traduzione è definito dalle tabelle delle pagine del SO guest, il secondo deve essere definito dall'hypervisor.
+
+Il motivo per cui è necessario introdurre la distinzione tra **GPA** e **HPA** è che ciascun SO guest si aspetta di disporre di uno spazio di memoria fisica che sia **contiguo** e **zero-based** (indirizzamento che parte da 0) --> l'hypervisor deve preservare questa illusione anche quando più VM condividono la stessa memoria fisica dell'host.
+
+### Shadow Page Tables
+Il doppio processo di traduzione degli indirizzi introduce overhead rispetto a un ambiente non virtualizzato.
+
+Con le **Shadow Page Tables (SPTs)** l'obiettivo è evitare di effettuare due traduzioni per ogni accesso in memoria.
+
+In particolare l'hypervisor mantiene delle tabelle delle pagine aggiuntive (le **SPTs**) che contengono direttamente il mapping $GVA \rightarrow HPA$, evitando il passaggio intermedio attraverso il GPA durante la traduzione effettuata dalla MMU.
+
+Quindi il SO guest continua a costruire e gestire le proprie tabelle delle pagine normalmente, come se fosse eseguito direttamente su hardware, ma in realtà la MMU utilizza le Shadow Page Tables costruite dall'hypervisor (per questo shadow: il meccanismo è **trasparente al guest OS**).
+
+In pratica il SO mantiene una page table che associa le pagine virtuali a quelle fisiche del guest, e l'hypervisor conosce invece il mapping tra pagine fisiche del guest e quelle fisiche dell'host --> combinando le informazioni l'hypervisor può costruire la Shadow Page Table.
+
+---
+
+Un problema fondamentale di questa soluzione è che l'hypervisor deve mantenere **consistenza tra le SPTs e le guest page tables** (es. se il so guest modifica una page table --> se non viene riportata alla corrispondente spt, la MMU continuerebbe ad usare un mapping non più corretto).
+
+Per risolvere il problema si usa un meccanismo di **memory tracing**:
+1. L'hypervisor marca le guest page table come **read-only**  --> quando il guest OS *tenta di modificare* una propria page table, scatta una **trap**
+2. Il controllo viene allora trasferito al VMM, che aggiorna sia la guest page table sia la corrispondente SPT, per poi ridare il controllo al guest OS
+
+In questo modo il guest OS può continuare a usare le proprie page table **con visione totalmente trasparente** e **mantenendo la consistenza con le SPTs**.
+
+---
+
+**Svantaggi delle SPTs**:
+1. **Overhead significativo, frequent traps and VM exits** --> ad ogni tentativo di scrittura su una guest page table scatta una trap e un trasferimento di controllo all'hypervisor (VM exit, che può essere vista come forma particolarmente costosa di context switch).
+2. **Large Memory footprint for mantaining SPTs** --> le SPTs sono strutture di memoria aggiuntive --> aumenta la quantità di memoria necessaria per gestire l'ambiente virtualizzato
+3. **Complex software logic** --> l'hypervisor deve implementare una logica software complessa per intercettare le operazione di paginazione, costruire le SPTs e mantenerle consistenti con le guest page tables
+
+### Hardware support for memory virtualization
+Analogamente a quanto visto per la virtualizzazione della CPU, anche per la virtualizzazione della memoria è stato introdotto un supporto specifico da parte dell'hardware.  
+Si parla in questo senso di **Second Level Address Translation (SLAT)**.
+
+L'idea consiste nel demandare direttamente all'hardware il secondo livello di traduzione degli indirizzi $GPA \rightarrow HPA$ --> la MMU può gestire entrambi i livelli di traduzione senza che l'hypervisor debba mantenere delle SPTs.
+
+L'hypervisor continua a mantenere il controllo sull'allocazione della memoria fisica tra le VM, ma non deve più intercettare sistematicamente le modifiche delle guest page tables.
+
+**Vantaggi SLAT**:
+- **Non c'è più la necessità di mantenere le SPTs** --> no memoria aggiuntiva, e no complessità software per mantenerle consistenti
+- **Riduzione delle trap e delle VM exits**
+- **Miglioramento delle prestazioni** molto significativo, specie per le **applicazioni memory-intensive** (che fanno numerosi accessi in memoria, speedup dell'ordine del 50%)
+
+esempi di supporto hardware alla SLAT sono Intel EPT (Extended Page Tables) e AMD RV (Rapid Virtualization Indexing).  
+Queste funzionalità sono state introdotte successivamente alle prime estensioni hardware per la virtualizzazione della CPU (Intel VT-x e AMD-V).
+
+Attenzione quindi che SLAT non eliminano il doppio livello logico di traduzione, ma evitano di doverlo gestire tramite costose operazioni software necessarie al mantenimento delle SPTs.
+
+# VM Portability
+Nel contesto dei sistemi virtualizzati su larga scala come le infrastrutture cloud, **due tecniche per il deployment e gestione delle VM** sono particolarmente importanti:
+1. **Dynamic resizing for vertical scaling** == consente di aumentare o diminuire dinamicamente le risorse assegnate a una VM (*scale up/down*)
+2. **Live Migration** == consente di spostare una VM tra diversi host fisici, eventualmente anche tra diversi data center, **minimizzando il downtime delle applicazioni in esecuziuone**.
+
+## VM dynamic resizing
+Il **VM dynamic resizing** (aka **warm resizing**) è un meccanismo che consente di **modificare dinamicamente le risorse assegnate a una VM durante la sua esecuzione**(*on-the-fly*).
+
+es. VM out-of-memory --> il VMM può allocare più memoria fisica alla VM, senza doverla terminare e riavviare.
+
+Il **vantaggio** chiaramente è che il dynamic resizing rappresenta una soluzione più rapida ed econodmicamente efficiente rispetto al *cold resizing* (spegnimento, riconfigurazione e riavvio della VM).  
+Lo **svantaggio** è che non tutti gli hypervisor e i SO guest la supportano...
+
+Per il dynamic resizing ci focalizziamo sulle risorse in termini di **numero di vCPUs** e **quantità di memoria**.
+
+---
+
+Linux usa un file system virtuale (**sysfs**) tramite cui vengono esposte in user space le info e interfacce di controllo relative ai dispositivi e alle risorse gestite dal kernel.  
+Le info sulla CPU sono nella directory `/sys/devices/system/cpu/`.
+
+In questa directory sono presenti ulteriori sottodir associate alle varie CPU, e per ciascuna CPU che supporta il meccanismo di attivazione/disattivazione dinamica è disponibile un file virtuale `online`.  
+Quindi ad es. per attivare la CPU 5:
+```bash
+echo 1 > /sys/devices/system/cpu/cpu5/online
+```
+e per disattivarla gli mandiamo 0.
+
+Un altro modo per modificare dinamicamente il numero di CPU è sfruttando una cli, che viene fornita da molti hypervisor moderni.  
+Un esempio è `virsh` (**Virtual Shell**), utilizzabile con hypervisor come Xen o KVM.
+
+---
+
+Per modificare dinamicamente invece la quantità di memoria disponibile in una VM si usa una tecnica detta **Memory Ballooning**.
+
+Si introduce nella VM un componente software, il **ballon driver**, attraverso cui l'hypervisor può recuperare/restituire memoria alla VM.
+
+Quando la VM necessità maggiore quantità di memoria --> l'hypervisor richiede **baloon deflation** per cui il baloon driver rilascia parte della memoria che aveva precedentemente occupato, rendendola nuovamente disponibile per il SO guest (chiaramente però c'è un massimo configurato `maxMemory`).
+
+Se l'hypervisor vuole invece recuperare memoria dalla VM --> **ballon inflation**; il baloon driver occupa quantità maggiore di memoria nel guest --> l'hypervisor può prendere le corrispondenti risorse, eventualmente per riassegnarle ad altre VM.
+
+<img src="imgs/1_32.png" alt="Virtualization Layer" width="400"/>
+
+Nel caso in cui il guest OS necessiti della memoria che però l'hypervisor ha recuperato via inflation --> il SO guest può dover ricorrere allo **swapping** su disco, con conseguente degrado delle prestazioni.
+
+## VM Migration
+Tecnica per **trasferire una VM da un host fisico a un altro** --> ampiamente usata nei cluster e data center virtualizzati, dato che permette di modificare dinamicamente la collocazione delle VM nell'infrastruttura.
+
+**Vantaggi**:
+1. Permette di **consolidare l'infrastruttura** concentrando le VM in un numero inferiore di host fisici, spegnendo quelli non più necessari --> riduzione dei costi energetici 
+2. Aumenta **flessibilità nella gestione dei guasti** --> es. se si rileva malfunzionamento di un host fisico, si possono spostare preventivamente le VM su un altro host sano
+3. **Load Balancing** tra gli host fisici del datacenter
+4. **Improve Mainenance** --> permette di effettuare interventi di manutenzione sulle macchine fisiche senza necessariamente interrompere le applicazioni ospitate
+
+**Svantaggi**:
+1. **Richiede che il VMM supporti i meccanismi necessari alla migrazione**
+2. **Migration overhead** --> la migrazione comporta consumo aggiuntivo di risorse computazionali e di rete. Inoltre durante alcune fasi di migrazione le prestazioni delle applicazioni possono degradare
+3. **WAN migration limited** --> la migrazione in una Wide Area Network (es. tra data center geograficamente distanti) è più complessa e supportata da un numero limitato di hypervisor.  
+Uno dei principali problemi riguarda la necessità di migrare le connessioni di rete tra infrastrutture diverse.
+
+Ci concentriamo qui di seguito solo sulla migrazione di VM nello stesso data center/cluster.
+
+---
+
+Due approcci per effettuare la migrazione di una VM:
+- **Cold Migration** == consiste nello shutdown della VM sull'host sorgente, trasferire l'immagine della VM sull'host di destinazione e riavviare la VM --> **downtime significativo** e **l'immagine della VM può essere grande ma banda di rete limitata**
+- **Live Migration** == si cerca di ottenere **minimal downtime** per le applicazioni (NB. non implica zero downtime, l'obiettivo è ridurlo quanto più possibile!)
+
+La live migration è usata massicciamente nelle infrastrutture cloud su larga scala (es. Google oltre 1kk migrazioni al mese).
+
+## VM Live Migration
+Prima di effettuare la migrazione vera e propria, è necessaria una fase preliminare: **setup phase**.
+
+Attraverso un opportuno algoritmo di selezione si deve identificare: 
+- **Source host**
+- **Destination host**
+- **VMs to migrate**
+
+La scelta dipende dagli obiettivi che si vogliono raggiungere tramite migrazione, es. Load Balancing, efficienza energetica, server consolidation (es. le euristiche di bin packing viste con MAPE)
+
+**What to migrate**:
+
+Per trasferire una VM mantenendo la continuità delle applicazioni, si devono *migrare tre elementi fondamentali*: **Storage** (immagine del disco della VM), **Network connections** e **Memory** (sia RAM, che CPU state e registri).
+
+<img src="imgs/1_33.png" alt="Virtualization Layer" width="400"/>
+
+Non è quindi sufficiente trasferire solo l'immagine della VM perché bisogna preservare anche lo stato corrente della computazione e delle comunicazioni.
+
+**How to migrate**:
+
+L'obiettivo è mantenere una **migrazione trasparente alle applicazioni in esecuzione nella VM**.  
+
+Tuttavia, ottenere una trasparenza completa è difficile e può comunque verificarsi un periodo di indisponibilità --> il problema fondamentale come già detto è **minimizzare il downtime**.
+
+Analizziamo separatamente la migrazione delle tre componenti
+
+### Storage Live Migration
