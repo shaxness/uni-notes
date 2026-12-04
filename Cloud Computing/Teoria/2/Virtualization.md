@@ -869,3 +869,7 @@ Riassumendo:
 <img src="imgs/1_39.png" alt="Virtualization Layer" width="400"/>
 
 Attenzione al fatto che nella figura non bisogna considerare la lunghezza degli intervalli (come detto nel post-copy il downtime è generalmente ridotto...), il punto è mostrare **quando avviene il trasferimento della memoria rispetto alla sospensione e riattivazione della VM**.
+
+---
+
+Nonostante l'esistenza degli approcci alternativi, **pre-copy still dominates in terms of support and usage**.
