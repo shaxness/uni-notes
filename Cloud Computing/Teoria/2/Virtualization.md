@@ -729,3 +729,143 @@ Tuttavia, ottenere una trasparenza completa è difficile e può comunque verific
 Analizziamo separatamente la migrazione delle tre componenti
 
 ### Storage Live Migration
+Aspetto più semplice della live migration.  
+Qui l'elemento da rendere disponibile sull'host di destinazione è la **VM disk image**, che contiene il SO guest, le applicazioni e i dati memorizzati su disco virtuale. Si considerano due possibili scenari.
+
+**With shared storage** --> se si dispone di un sistema di storage condiviso, si può memorizzare l'immagine della VM su una risorsa accessibile sia dall'host sorgente che da quello di destinazione.
+
+Possibili soluzioni di questo tipo sono **SAN (Storage Area Network)** ossia rete dedicata all'accesso alle risorse di storage, **NAS (Network Attached Storage)** ossia dispositivo di memorizzazione accessibile tramite rete, oppure **file system distribuiti** come HDFS, GlusterFS, Ceph...
+
+<img src="imgs/1_34.png" alt="Virtualization Layer" width="400"/>
+
+**Without shared storage** --> in questo caso il VMM deve copiare l'immagine del disco virtuale nello storage dell'host di destinazione.  
+Il trasferimento dell'immagine deve essere avviato prima della migrazione finale della memoria e delle connessioni di rete. Se il disco viene modificato durante la copia, occorrono chiaramente meccanismi aggiuntivi per mantenere consistente il contenuto.
+
+<img src="imgs/1_35.png" alt="Virtualization Layer" width="400"/>
+
+### Network Live Migration
+Una VM dispone tipicamente di un **virtual IP address** e un **virtual MAC address**. Questi indirizzi possono essere diversi da IP e MAC dell'host fisico su cui la VM è eseguita.
+
+Il VMM mantiene le informazioni di mapping tra gli indirizzi virtuali e le corrispondenti VM, con l'obiettivo di consentire alle applicazioni esterne di continuare a comunicare con la VM **anche dopo che questa è stata migrata su un altro host fisico**.
+
+#### Source and destination hosts on a single switched LAN
+Consideriamo il caso più semplice dove host sorgente e di destinazione si torvano nella stessa LAN switchata. 
+
+In questo scenario la VM può mantenere sia il suo IP virtuale che il MAC virtuale, ma si deve informare la rete che la VM è stata spostata --> **unsolicited ARP reply**.  
+Ricordiamo che il protocollo **ARP** (Address Resolution Protocol) permette di determinare il MAC associato a un certo IPv4 all'interno di una LAN. Per evitare di ripetere continuamente l'operazione gli host della LAN mantengono delle ARP cache.
+
+Durante la migrazione viene usata una **unsolicited ARP reply**, ovvero una risposta ARP inviata (tipicamente dall'host di destinazione) senza che ci sia stata una specifica richiesta, con lo scopo di informare la rete della nuova locazione della VM.  
+Allora lo switch potrà aggiornare la propria tabella di forwarding associando il MAC address della VM alla porta tramite cui ora è raggiungibile, e gli altri host della LAN aggiorneranno le proprie ARP cache.
+
+Durante il trasferimento possono perdersi alcuni pacchetti già in transito nella rete (**in-flight packets**), ma se la migrazione è veloce, il numero di pacchetti dovrebbe essere limitato e si fa affidamento ai meccanismi di ritrasmissione TCP per recuperare i dati persi.
+
+#### Source and destination hosts on different networks
+In questo caso il problema diventa più complesso, tre possibili soluzioni:
+1. **Network layer forwarding** --> si usano meccanismi di inoltro dei pacchetti a livello di rete per indirizzare il traffico verso la nuova locazione della VM (es. forwarding, NAT o tunneling)
+2. **Update DNS records** --> se la VM è raggiungibile tramite un hostname, possiamo aggiornare i record DNS affinché il nome sia associato al nuovo IP.  
+Il problema è che le info DNS possono restare nelle cache dei resolver per un certo **TTL** --> l'aggiornamento potrebbe non essere immediatamente visibile a tutti i client... per risolvere il problema può essere necessario mantenere temporaneamente un meccanismo di redirecting del traffico nella sorgente.
+3. **Usare un Load Balancer davanti alle VM** --> i client contattano il LB, che si occupa di inoltrare le richieste verso la VM --> dopo la migrazione è il LB a dover conoscere la nuova collocazione della VM
+
+### Memory Live Migration
+Quando si parla della migrazione della memoria non si intende solo il trasferimento della RAM, ma anche di tutto lo stato della computazione, comprendente quindi:
+- **Memory Pages** 
+- **Stato della CPU** (incluso il contenuto dei registri)
+- **Device driver state** (stato dei dispositivi virtuali e relativi driver)
+
+
+#### Pre-copy approach
+La prima tecnica considerata è il **pre-copy approach**, che è quella più comunemente usata per la live migration delle VM.
+
+Tre fasi:
+
+**Pre-copy phase** --> l'hypervisor copia iterativamente le pagine di memoria della VM sorgente verso quella di destinazione.  
+L'aspetto cruciale è che **la VM sorgente continua ad essere in esecuzione durante il trasferimento** --> le applicazioni possono continuare a leggere e modificare le pagine di memoria (creando **dirty pages**) --> è per questo motivo che l'approccio è iterativo (prima iterazione, tutte le pagine trasferite, alle successive solo quelle modificate durante la precedente iterazione).
+
+**Stop-and-copy phase**: durante questa fase
+1. La VM sorgente viene sospesa
+2. vengono trasferite le ultime dirty pages
+3. viene trasferito lo stato della CPU
+4. viene trasferito lo stato dei device driver
+
+Sospendendo la VM, le applicazioni non possono più modificare le pagine di memoria --> si può completare il trasferimento, ma **in questa fase inizia il downtime**.
+
+La durata del downtime può variare dai millisecondi ai secondi, a seconda di fattori come *dimensione della memoria*, *banda di rete disponibile*, *application memory workload*...
+
+**Commitment and reactivation phases**: una volta completato il trasferimento della VM, questa può essere riattivata sull'host di destinazione. Le applicazioni riprendono da dove erano rimaste sospese, e le comunicazioni di rete vengono reindirizzate verso la nuova locazione della VM.
+
+A questo punto la VM sorgente può essere eliminata, liberando le risorse sull'host di origine. Se l'obiettivo della migrazione era il consolidamento dell'infrastruttura e l'host sorgente non ospita più altre VM, lo si può anche spegnere.
+
+<img src="imgs/1_36.png" alt="Virtualization Layer" width="400"/>
+
+Si distinguono quindi le metriche fondamentali di **Migration Time** (tempo complessivamente necessario per completare la migrazione) e **Downtime** (intervallo nel quale le applicazioni della VM non sono disponibili).
+
+La tecnica di pre-copy è ampiamente supportata dagli hypervisor e piattaforme di virtualizzazione, come KVM, VMware, Xen, Google Compute Engine...
+
+---
+
+Il principale **problema del pre-copy** è se **la VM ospita applicazioni caratterizzate da un uso intensivo della memoria** --> applicazioni **write-intensive**.  
+
+Questo è chiaro: durante ogni iterazione della pre-copy, le applicazioni continuano a modificare le pagine già trasferite...
+
+Per capire il problema si distinguono le quantità **Memory dirtying rate** (velocità con cui le applicazioni modificano le pagine di memoria) e **Memory transfer rate** (velocità con cui l'hypervisor riesce a trasferire le pagine all'host di destinazione).  
+Se le pagine sono modificate più velocemente di quanto l'hypervisor riesca a trasferirle, il pre-copy rischia di **non convergere** ad una situazione dove restano poche pagine da copiare.
+
+Ciò aumenta sia l'overhead di migrazione che potenzialmente il downtime della fase finale.
+
+Quindi pre-copy **risulta efficace** epr applicazioni caratterizzate da operazioni di lettura (**read-intensive** workloads).
+
+#### Post-copy approach
+Mentre nel pre-copy trasferiamo la memoria prima di riattivare la VM, qui la VM viene riattivata sull'host di destinazione **prima di aver completato il trasferimento della memoria**.
+
+Si procede come segue:
+1. **CPU state and device state immediately transferred** --> la VM sorgente viene sospesa e si trasferiscono subito lo stato della CPU e lo stato dei dispositivi
+2. **Il controllo dell'esecuzione della VM viene trasferito all'host di destinazione** --> le applicazioni sono riattivate sulla nuova macchina fisica
+3. **Memory transfer: fetched on-demand as needed by the running VM** --> le pagine di memoria non ancora disponibili vengono recuperate quando richieste dalle applicazioni in esecuzione sulla VM di destinazione
+
+Supponiamo che un'applicazine in esecuzione sulla VM di destinazione tenti di accedere a una pagina di memoria non ancora trasferita --> l'accesso genera un **page fault**, che viene intercettato dall'hypervisor e gestito **recuperando la pagina dall'host sorgente**.
+
+Questo meccanismo è di tipo **pull** perché è l'host di destinazione a richiedere le pagine di memoria necessarie.
+
+<img src="imgs/1_37.png" alt="Virtualization Layer" width="400"/>
+
+Con il pre-copy al contrario l'approccio era di tipo **push**: l'host sorgente inviava le pagine di memoria all'host di destinazione prima che le applicazioni fossero riattivate.
+
+---
+
+**Vantaggio post-copy**: **Downtime e Migration time ridotti** --> il downtime si riduce perché prima di riattivare la VM sull'host di destinazione non si deve trasferire tutta la memoria, ma è sufficiente trasferire lo stato essenziale della computazione (CPU state e device state).  
+Inoltre si evita il problema delle dirty pages che caratterizzavano il pre-copy
+
+**Svantaggi post-copy**:
+- **Degrado delle prestazioni a causa dei page fault che devono essere gestiti attraverso la rete**
+- **Failure during migration** --> durante il post-copy una parte dello stato della VM si trova sull'host di destinazione, mentre una parte della memoria sul sorgente --> l'host sorgente non può esser spento prima che tutte le pagine siano trasferite.  
+Se l'host sorgente subisce un guasto in questa fase, le pagine ancora non trasferite potrebbero andare perse, compromettendo tutta la VM.
+
+#### Hybrid approach
+Cerca di combinare post-copy e pre-copy cercando di sfruttarne i vantaggi e limitarne gli svantaggi. Ricordiamo che
+- nel pre-copy, le applicazioni write-intensive possono causare un numero elevato di ritrasmissioni delle pagine, rendendo inefficiente la fase iterativa.
+- nel post-copy, invece, le applicazioni possono subire un degrado significativo delle prestazioni a causa dei page fault che devono essere risolti attraverso la rete.
+
+Lo si può considerare come **una forma di post-copy, preceduta però da una fase di pre-copy limitata**.  
+Si trasferisce cioè un insieme opportunamente selezionato di pagine di memoria prima di riattivare la VM sull'host di destinazione.
+
+Per identificare **quali pagine trasferire** si può sfruttare il **principio di località degli accessi in memoria** (**locality**): le pagine accedute frequentemente/recentemente ahnno maggiore probabilità di essere utilizzate anche post-migrazione.
+
+Si cerca quindi di identificare il **working set** dell'applicazione (i.e. le pagine di memoria usate attivamente in un certo periodo temporale da questa) --> trasferendo preventivamente queste pagine, si riduce il numero di page fault dopo la riattivazione della VM.
+
+Quindi le fasi della hybrid migration sono:
+1. **Bounded pre-copy** --> viene trasferito un sottinsieme delle pagine di memoria, selezionando quelle più utilizzate
+2. **VM pause and state transfer** --> si sospende la VM sorgente e si trasferiscono stato CPU e stato dei device
+3. **Resume della VM**
+4. **Post-copy**: le pagine non ancora disponibili vengono recuperate on-demand 
+
+Il **vantaggio** dell'approccio ibrido è quindi che **riduce il numero di page fault da gestire tramite la rete** e allo stesso tempo *cerca di evitare un numero eccessivo di trasferimenti iterativi dalla memoria* dato che la fase di pre-copy è limitata.
+
+---
+
+Riassumendo:
+
+<img src="imgs/1_38.png" alt="Virtualization Layer" width="400"/>
+
+<img src="imgs/1_39.png" alt="Virtualization Layer" width="400"/>
+
+Attenzione al fatto che nella figura non bisogna considerare la lunghezza degli intervalli (come detto nel post-copy il downtime è generalmente ridotto...), il punto è mostrare **quando avviene il trasferimento della memoria rispetto alla sospensione e riattivazione della VM**.
