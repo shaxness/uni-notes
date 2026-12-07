@@ -348,3 +348,190 @@ Allo stesso modo Roberto può proporre un'agenda che porta alla vittoria il miel
 Quindi questo sistema di voto è sensibile allo **strategic agenda setting** --> se è vero che il paradosso di Condorcet non si manifesta più direttamente come ciclo nella graduatoria finale, si traduce comunque in dipendenza del risultato dall'agenda.
 
 ### Sistemi di voto posizionali
+Supponiamo ora che i voti individuali siano espressi tramite ranking. Allora il voto del votante $h$ sarà:
+$$r_h = \left<a_{h_1}, a_{h_2}, \dots, a_{h_n}\right>$$
+A ciascun ranking $r_h$ possiamo associare una funzione peso
+$$w_h: A \to \mathbb{R}$$
+che assegna un valore numerico a ciascuna alternativa, in funzione della posizione occupata nel ranking (es. $w_h(a_{h_i}) = 100 - 10i$). 
+
+Tipicamente la funzione peso è decrescente rispetto alla posizione occupata nel ranking: $w_h(a_{h_i}) \gt w_h(a_{h_{i+1}})$ --> un'alternativa che compare prima nel ranking riceve un peso maggiore.
+
+In un sistema di voto posizionale, dopo aver associato a ciascun votante $h \in [k]$ una funzione peso $w_h$, si procede come segue. 
+
+Si calcola il **peso totale** di ciascuna alternativa $a \in [n]$:
+$$w(a) = \sum_{h=1}^{k} w_h(a)$$
+per poi ordinare le alternative in senso non crescente rispetto al peso totale, ottenendo così un ranking collettivo.
+
+#### Borda Count
+Il **Borda Count** è un particolare sistema di voto posizionale.  
+
+Per ogni votante $h \in [k]$, al ranking $r_h = \left<a_{h_1}, a_{h_2}, \dots, a_{h_n}\right>$ associamo la funzione peso biunivoca:
+$$\rho_h : A \to \{0,1, \dots, n-1\}$$
+definita da $\rho_h(a_{h_i}) = n - i$
+
+Quindi il primo classificato riceve $n-1$ punti, il secondo $n-2$ etc.. il penultimo $1$ punto e l'ultimo $0$.
+
+Calcoliamo il punteggio totale per ogni alternativa $a \in [n]$:
+$$\rho(a) = \sum_{h=1}^{k} \rho_h(a)$$
+e come detto ordiniamo le alternative per punteggio non crescente.
+
+#### Borda Count ed ex aequo
+Anche nei sistemi di voto posizionali può manifestarsi una situazione problematica riconducibile al paradosso di Condorcet: stavolta sotto forma di **ex aequo**.
+
+Consideriamo nuovamente i tre amici in vacanza: 
+$$r_M = \left<C, M, H\right>, \quad r_P = \left<M, H, C\right>, \quad r_R = \left<H, C, M\right>$$
+Poiché $n=3$, il Borda Count assegna 2 punti alla prima, 1 alla seconda e 0 alla terza --> tutte le alternative ottengono lo stesso punteggio ($3$).
+
+Quindi non riusciamo ad individuare un ranking stretto e univoco senza introdurre un'ulteriore regola...  
+Il problema dell'ex aequo può essere affrontato in diversi modi, ad es. dividendo premi, ricorrendo a ballottaggi o usando una regola di spareggio casuale.
+
+#### Rilevanza delle alternative irrilevanti
+Ci occupiamo ora di un altro problema caratteristico dei sistemi di voto posizionali.
+
+Supponiamo che 5 critici cinematografici debbano assegnare un premio a uno dei film: Via col vento ($VV$) o il Padrino ($IP$).  
+Tre critici preferiscono $VV$, mentre i rimanenti $IP$.
+
+Allora abbiamo:
+$$\begin{aligned} r_1 = r_2 = r_3 = \left<VV, IP\right> \\ r_4 = r_5 = \left<IP, VV\right> \end{aligned}$$
+per cui, applicando il Borda Count, otteniamo che $VV$ vince con 3 punti totali contro 2 di $IP$.
+
+Supponiamo ora che prima della votazione finale il comitato aggiunga come terza alternativa Pulp Fiction ($PF$). Tutti i critici ritengono che $PF$ sia inadatto alla competizione --> se tutti votassero onestamente:
+$$\begin{aligned} r_1 = r_2 = r_3 = \left<VV, IP, PF\right> \\ r_4 = r_5 = \left<IP, VV, PF\right> \end{aligned}$$
+per cui $\rho(VV) = 3 \cdot 2 + 2 \cdot 1 = 8$, $\rho(IP) = 3 \cdot 1 + 2 \cdot 2 = 7$, $\rho(PF) = 0$ --> vincerebbe ancora $VV$.
+
+Tuttavia i critici che preferiscono $IP$ potrebbero sfruttare la presenza della nuova alternativa a proprio vantaggio, decidendo di votare in modo non sincero $\left<IP, PF, VV\right>$ invece che $\left<IP, VV, PF\right>$.
+
+In questo modo i nuovi ranking fanno sì che i punti assegnati a $PF$ siano "sottratti" a $VV$ --> $\rho(VV) = 3 \cdot 2 + 2 \cdot 0 = 6$, $\rho(IP) = 3 \cdot 1 + 2 \cdot 2 = 7$, $\rho(PF) = 3 \cdot 0 + 2 \cdot 1 = 2$ --> vincerebbe $IP$.
+
+La cosa importante da osservare è che **la posizione relativa delle due alternative $VV$ e $IP$ nei ranking individuali non è cambiata**, ma *è cambiata solo la posizione di una terza alternativa, che comunque non aveva possibilità di vincere in entrambe le votazioni*.
+
+<img src="imgs/8_4.png" width="400">
+ 
+La presenza di un'alternativa irrilevante ha permesso quindi di modificare la posizione relativa delle due alternative principali nella graduatoria finale.
+
+Questa è chiaramente caratteristica indesiderabile dei sistemi di voto posizionali, e sarà proprio questo esempio a motivare il secondo principio alla base del Teorema di Arrow.
+
+### Sistemi di voto affidabili
+Fino a questo momento abbiamo incontrato tre sistemi di voto, ciascuno con i propri problemi:
+
+<img src="imgs/8_5.png" width="600">
+
+Ci si chiede quindi se sia possibile progettare un sistema di voto affidabile, tale per cui cioè siano soddisfatti almeno due principi fondamentali:
+- rappresentare le scelte dei votanti nel caso in cui esse siano tutte concordi (**principio di unanimità (U)**)
+- non consentire l'uso di alternative irrilevanti per orientare la graduatoria finale (**principio di indipendenza dalle alternative irrilevanti (IAI)**)
+
+Ci si potrebbe chiedere il perché non sia stato introdotto un ulteriore requisito che impedisca il verificarsi del paradosso di Condorcet... la risposta è che d'ora in poi si considereranno solo sistemi di voto nei quali il voto collettivo è espresso tramite ranking.  
+
+Abbiamo dimostrato come un ranking corrisponda sempre a una relazione binaria completa e transitiva --> imponendo che il sistema di voto produca sempre un ranking, stiamo già imponendo che la relazione di preferenza collettiva sia transitiva --> **il paradosso di Condorcet viene eliminato alla radice**.
+
+---
+
+Introduciamo ora formalmente i due principi che vorremmo fossero rispettati da un sistema di voto affidabile. 
+
+Sia $\sigma$ un sistema di voto, $[n]$ l'insieme delle alternative e $[k]$ l'insieme dei votanti.  
+Per ogni $h \in [k]$ il votante $h$ esprime un ranking $r_h = \left<a_{h_1}, a_{h_2}, \dots, a_{h_n}\right>$
+
+Sia $r$ il voto collettivo corrispondente ai voti individuali $r_1, r_2, \dots, r_k$ secondo il sistema di voto $\sigma$:
+$$\sigma(r_1, r_2, \dots, r_k, r) = True$$
+Si introducono inoltre:
+- $\rho_h$: funzione peso relativa al Borda Count associata al ranking individuale $r_h$
+- $\rho$: funzione peso relativa al Borda Count associata al ranking collettivo $r$
+
+Attenzione qui, non stiamo assumendo che il sistema di voto $\sigma$ sia Borda Count, ma lo stiamo semplicemente usando come strumento per esprimere matematicamente le preferenze. Infatti, poiché la funzione peso è strettamente decrescente rispetto alla posizione del ranking, possiamo scrivere:
+$$\begin{aligned} \rho_h(i) \gt \rho_h(j) &\iff i \gt_h j \\ \rho(i) \gt \rho(j) &\iff i \succ j \end{aligned}$$
+
+#### Principio di Unanimità (U)
+Il sistema di voto $\sigma$ soddisfa il principio di **unanimità** se:
+$$\forall i, j \in [n], \quad \left[ (\forall h \in [k], \rho_h(i) \gt \rho_h(j)) \implies \rho(i) \gt \rho(j) \right]$$
+ossia ogni volta che tutti i votanti preferiscono un'alternativa $i$ a una $j$, allora $i$ deve essere preferita da $j$ anche nella graduatoria finale.
+
+#### Principio di indipendenza dalle alternative irrilevanti (IAI)
+Il principio afferma che la posizione relativa di due alternative nella graduatoria finale dovrebbe dipendere esclusivamente dalla loro posizione relativa nelle graduatorie individuali, e non dalla posizione occupata da eventuali terze alternative.
+
+Per formalizzare questo principio consideriamo due votazioni distinte:
+$$(r_1, r_2, \dots, r_k) \quad \text{e} \quad (r'_1, r'_2, \dots, r'_k)$$
+e indichiamo con $r$ e $r'$ i ranking collettivi corrispondenti applicando lo stesso sistema di voto $\sigma$.
+
+Allora diremo che il sistema di voto $\sigma$ soddisfa il principio di indipendenza dalle alternative irrilevanti se, per ogni coppia di alternative $i,j \in [n]$ e per ogni coppia di votazioni:
+$$(r_1, r_2, \dots, r_k), (r'_1, r'_2, \dots, r'_k) \in \Pi([n])^k$$
+vale la seguente implicazione:
+$$
+\boxed{
+\begin{aligned}
+&\Big[
+\forall h \in [k]\\
+&\quad
+(\rho_h(i) > \rho_h(j)
+\iff \rho'_h(i) > \rho'_h(j))
+\Big]\\[4pt]
+&\qquad\implies\\[4pt]
+&\Big[
+\rho(i) > \rho(j)
+\iff \rho'(i) > \rho'(j)
+\Big].
+\end{aligned}
+}
+$$
+La **condizione a sx** dell'implicazione significa che ogni votante mantiene mantiene la stessa preferenza relativa tra $i$ e $j$ in entrambe le votazioni (non stiamo chiedendo che tutti i votanti siano esattamente concordi, ma solo che **ciascun votante mantenga invariata la propria preferenza relativa** tra $i$ e $j$ nelle due votazioni).
+
+La **condizione conseguente** ci dice che, se la condizione precedente è sodisfatta --> anche tra i due ranking collettivi deve essere mantenuta la stessa preferenza relativa tra $i$ e $j$.
+
+In pratica cioè, se per tutti i votanti la posizione relativa di due alternative $i$ e $j$ non cambia per una certa coppia di votazioni, allora anche nella graduatoria finale la posizione relativa di $i$ e $j$ non deve cambiare tra le due rispettive votazioni collettive.
+
+Importante quindi sottolineare che non è necessario che tutti i votanti abbiano la stessa preferenza tra $i$ e $j$!  
+Si noti infatti la differenza tra dire:
+$$\forall h \in [k], \quad \rho_h(i) > \rho_h(j)$$
+che significa che **tutti i votanti preferiscono $i$ a $j$** e dire:
+$$\forall h \in [k], \quad \rho_h(i) > \rho_h(j) \iff \rho'_h(i) > \rho'_h(j)$$
+ossia che **tutti i votanti mantengono la propria preferenza relativa tra $i$ e $j$ nelle due votazioni**.
+
+Chiariamo questa cosa con il seguente esempio:
+
+<img src="imgs/8_6.png" width="400">
+
+Supponiamo che il nostro sistema di voto produca, nella prima votazione, un ranking collettivo tale che $\rho(i) > \rho(j)$.  
+Poiché nessun votante ha cambiato la propria preferenza relativa tra $i$ e $j$, **IIA** impone che anche nella seconda votazione si abbia $\rho'(i) > \rho'(j)$ --> il secondo votante rimane insoddisfatto in entrambe le votazioni, ma il principio di IIA è soddisfatto!
+
+---
+
+Possiamo ora comprendere perché il Borda Count non soddisfa il principio di IIA: riprendendo l'esempio dei critici, nella prima versione sincera $\rho_h(VV) > \rho_h(IP)$ per i primi tre critici, mentre $\rho_h(IP) > \rho_h(VV)$ per gli altri due.
+
+Nella seconda votazione strategica, queste preferenze restano identiche per ciascun critico --> l'antecedente dell'implicazione che definisce IIA è verificato.  
+
+Tuttavia nel primo ranking collettivo:
+$$VV \succ IP$$
+mentre nel secondo:
+$$IP \succ' VV$$
+per cui il conseguente dell'implicazione è falso --> controesempio della proprietà di IIA --> **il Borda Count non soddisfa IIA**.
+
+## Teorema di Impossibilità di Arrow
+Il teorema di Arrow individua l'unico tipo di sistema di voto che soddisfa i due principi di unanimità e indipendenza dalle alternative irrilevanti.
+
+L'**enunciato** è il seguente.  
+Se il sistema di voto $\sigma$ soddisfa i principi di **U** e **IIA**, allora per ogni numero di votanti $k \ge 1$ e per ogni numero di alternative $n \gt 2$, esiste un votante:
+$$j = j_\sigma[n,k] \in [k]$$
+tale che, per ogni $k$-upla di ranking su $n$ alternative:
+$$\left<r_1, r_2, \dots, r_k\right> \in \Pi([n])^k$$
+il voto collettivo derivato in accordo a $\sigma$ dalla $k$-upla è $r = r_j$.
+
+Si può riscrivere sinteticamente l'enunciato usando la notazione della funzione di aggregazione:
+$$\forall k \ge 1, \forall n \gt 2, \exists j \in [k]: \forall (r_1, r_2, \dots, r_k) \in \Pi([n])^k, \quad f_{n,k}(r_1, r_2, \dots, r_k) = r_j$$
+ossia esiste un solo votante $j$ tale che, indipendentemente dai ranking espressi dagli altri votanti, il ranking collettivo coincide esattamente con il suo ranking individuale. 
+
+Questo votante prende il nome di **dittatore**.
+
+---
+
+Attenzione all'ordine dei quantificatori, abbiamo
+$$\exists j \in [k] \quad \forall (r_1, r_2, \dots, r_k) \in \Pi([n])^k$$
+e non 
+$$\forall (r_1, r_2, \dots, r_k) \in \Pi([n])^k \quad \exists j \in [k]$$
+La differenza è sostanziale: il teorema non afferma semplicemente che, ad ogni votazione, il ranking collettivo coincide con quello di uno dei votanti, eventualmente diverso ad ogni votazione.
+
+Afferma piuttosto che, fissato un sistema di voto $\sigma$, il numero di alternative $n$ e il numero di votanti $k$, esiste uno specifico votante $j$ il cui ranking coincide con quello collettivo **per tutte le possibili votazioni**
+
+Il dittatore dipende quindi da $\sigma, n, k$, ma non dai ranking individuali espressi nella particolare votazione.
+
+Si parla di **teorema di impossibilità** in quanto il teorema afferma che, quando ci sono almeno tre alternative, non si può costruire un sistema di voto che soddisfi simultaneamente le proprietà U, IIA e che non sia una dittatura --> la dittatura è l'unico sistema di voto che soddisfa i due principi fondamentali.
+
+---
