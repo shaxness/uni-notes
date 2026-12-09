@@ -119,14 +119,14 @@ $$\lim_{k \to \infty} \Pr(C \mid ic^{k-1}) = 1$$
 
 Ossia al crescere del numero di giurati, se solo uno di essi ha segnale di innocenza, la probabilità condizionata che l'imputato sia colpevole tende comunque ad 1 --> **nell'unico caso in cui il mio voto è determinante**, comunque se la giuria è sufficientemente numerosa e **assumendo che tutti votino sinceramente** ha più senso votare per la colpevolezza, anche se il mio segnale privato è a favore dell'innocenza --> di nuovo voto non sincero e voto sempre per la colpevolezza.
 
-## Sistemi di voto
+# Sistemi di voto
 Finora abbiamo considerato solo due metodi per ottenere una decisione collettiva a partire da un insieme di decisioni individuali: maggioranza e unanimità.
 
 In entrambi i casi le alternative tra cui scegliere erano solo due, ma in generale possono essere **molteplici** e spesso non vogliamo decretare un singolo vincitore, ma **stilare un ranking completo delle alternative**.
 
 Definiamo quindi un **sistema di voto** come una regola che permette di derivare una decisione collettiva a partire da un insieme di decisioni individuali.
 
-### Voto individuale
+## Voto individuale
 Per formalizzare il concetto di sistema di voto, dobbiamo prima formalizzare quello di **voto individuale**.  
 Siano:
 - $A = \{a_1, a_2, \dots, a_n\}$ l'insieme delle alternative tra cui scegliere (identificabile con $[n] = \{1, 2, \dots, n\}$)
@@ -241,7 +241,7 @@ Abbiamo così dimostrato l'equivalenza tra le due forme di voto individuale:
 $$Ranking \iff RB$$
 Questa equivalenza sarà importante in seguito, in quanto potremo scegliere di rappresentare i voti individuali nel modo più conveniente in base al sistema di voto.
 
-### Formalizzazione dei sistemi di voto
+## Formalizzazione dei sistemi di voto
 Un sistema di voto come detto è una regola che permette di associare un voto collettivo a un insieme di voti individuali.
  
 Poiché i nomi delle alternative e dei votanti sono irrilevanti, identifichiamo:
@@ -504,7 +504,7 @@ mentre nel secondo:
 $$IP \succ' VV$$
 per cui il conseguente dell'implicazione è falso --> controesempio della proprietà di IIA --> **il Borda Count non soddisfa IIA**.
 
-## Teorema di Impossibilità di Arrow
+# Teorema di Impossibilità di Arrow
 Il teorema di Arrow individua l'unico tipo di sistema di voto che soddisfa i due principi di unanimità e indipendenza dalle alternative irrilevanti.
 
 L'**enunciato** è il seguente.  
@@ -535,3 +535,187 @@ Il dittatore dipende quindi da $\sigma, n, k$, ma non dai ranking individuali es
 Si parla di **teorema di impossibilità** in quanto il teorema afferma che, quando ci sono almeno tre alternative, non si può costruire un sistema di voto che soddisfi simultaneamente le proprietà U, IIA e che non sia una dittatura --> la dittatura è l'unico sistema di voto che soddisfa i due principi fondamentali.
 
 ---
+
+**Teorema di Arrow**: Se un sistema di voto $\sigma$ soddisfa i principi di **unanimità** (U) e **indipendenza dalle alternative irrilevanti** (IIA), allora per ogni numero di votanti $k \ge 1$ e per ogni numero di alternative $n \gt 2$, esiste un votante:
+$$j = j_\sigma[n,k] \in [k]$$
+tale che, per ogni votazione:
+$$\left<r_1, r_2, \dots, r_k\right> \in \Pi([n])^k$$
+il ranking collettivo derivato in accordo a $\sigma$ coincide con il ranking individuale del votante $j$:
+$$r = r_j$$
+Il votante $j$ prende il nome di **dittatore**.
+
+Come detto, il dittatore è individuato relativamente a:
+- un certo sistema di voto $\sigma$
+- un certo numero di alternative $n \gt 2$
+- un certo numero di votanti $k \ge 1$
+
+Fissati questi tre parametri, il dittatore è sempre lo stesso, indipendentemente da come votano i singoli individui.
+
+L'obiettivo è quindi dimostrare che:
+$$\exists j \in [k] \quad \forall (r_1, r_2, \dots, r_k) \in \Pi([n])^k, \quad f_{n,k}(r_1, r_2, \dots, r_k) = r_j$$
+
+## Definizioni preliminari
+Prima di procedere con la dimostrazione, dobbiamo introdurre due nuovi concetti: profilo e alternativa polarizzante.
+
+**Profilo** == dati un insieme di $[n]$ alternative e un insieme di $[k]$ votanti, definiamo un **profilo** come una $k$-upla di ranking su $[n]$:
+$$P = \left<r_1, r_2, \dots, r_k\right> \in \Pi([n])^k$$
+ogni ranking rappresenta quindi il voto individuale di uno dei $k$ votanti.
+
+Il profilo è cioè una votazione completa, che raccoglie i ranking di tutti i votanti.
+
+Ricordiamo inoltre che a ciascun ranking $r_h$ si associa la funzione peso biunivoca di Borda:
+$$\rho_h : [n] \to \{0,1, \dots, n-1\}$$
+che assegna peso $n-1$ all'alternativa prima classificata e 0 all'ultima.
+
+<img src="imgs/8_7.png" width="400">
+
+Ricordiamo che l'uso della funzione di Borda serve solo a rappresentare matematicamente le posizioni nei ranking --> non stiamo applicando il Borda Count come sistema di aggregazione.
+
+**Alternativa polarizzante** == dati un insieme $[n]$ di alternative, un insieme $[k]$ di votanti e un profilo
+$$P = \left<r_1, r_2, \dots, r_k\right>$$
+allora un'alternativa $x \in [n]$ è detta **polarizzante per il profilo $P$** se:
+$$\forall h \in [k], \quad \rho_h(x) = 0 \lor \rho_h(x) = n-1$$
+ossia se ciascun votante la colloca o in prima o in ultima posizione nel proprio ranking.
+
+<img src="imgs/8_8.png" width="400">
+
+Si osserva che l'essere alternativa polarizzante è proprietà di uno specifico profilo --> la stessa alternativa potrebbe non essere polarizzante in un altro profilo.
+
+## Dimostrazione del Teorema di Arrow
+La dimostrazione si articola in tre passi:
+1. **Studio delle alternative polarizzanti**: si dimostra che un'alternativa polarizzante deve classificarsi prima oppure ultima anche nel ranking collettivo
+2. **Individuazione di un dittatore potenziale**: costruiamo una successione di $k+1$ profili e individuiamo un votante $j$ capace di modificare radicalmente la posizione collettiva di un'alternativa $x$ 
+3. **Dimostrazione che $j$ è effettivamente il dittatore**: si dimostrerà che, per ogni profilo $Q$ e qualsiasi coppia di alternative, la preferenza collettiva coincide sempre con quella del votante $j$.
+
+Per la dimostrazione si considerano quindi fissati $\sigma$, $n \gt 2$ e $k \ge 1$, assumendo che il sistema di voto soddisfi i principi di **U** e **IIA** e restituisca un ranking collettivo per qualsiasi profilo.
+
+### Passo 1 - Studio delle alternative polarizzanti
+Si vuole dimostrare che, se $x$ è alternativa polarizzante per un profilo
+$$P = \left<r_1, r_2, \dots, r_k\right>$$
+allora, indicando $\rho$ come la funzione peso associata al ranking collettivo corrispondente a $P$, vale che:
+$$\rho(x) = 0 \lor \rho(x) = n-1$$
+ossia se tutti i votanti classificano $x$ prima o ultima --> anche nel ranking collettivo, $x$ deve essere classificata prima o ultima.
+
+**Dimostrazione**
+
+Assumiamo per assurdo che $0 \lt \rho(x) \lt n-1$ (ossia $x$ occupa una posizione intermedia nel ranking collettivo). 
+
+Ma allora devono esistere due alternative $y, z \in [n]$ tali che:
+$$\rho(z) \lt \rho(x) \lt \rho(y)$$
+(si osserva esplicitamente che stiamo considerando tre alternative distinte --> entra in gioco prepotentemente l'Hp che $n \gt 2$).
+
+A partire dal profilo $P$, costruiamo un nuovo profilo:
+$$P' = \left<r'_1, r'_2, \dots, r'_k\right>$$
+con l'obiettivo di modificare i ranking individuali affinché tutti i votanti preferiscano $z$ a $y$, senza però modificare le preferenze relative tra $x$ e $y$ e tra $x$ e $z$.
+
+**Caso 1**: il votante $i$ preferisce già $z$ ad $y$ --> $\rho_i(y) \lt \rho_i(z)$ --> lasciamo invariato il ranking individuale $r'_i = r_i$.
+
+**Caso 2**: il votante $i$ preferisce $y$ ad $z$ --> $\rho_i(y) \gt \rho_i(z)$ --> costruiamo $r'_i$ spostando $z$ immediatamente a sx di $y$, ottenendo:
+$$\rho'_i(z) = \rho'_i(y) + 1$$
+
+In questo modo il nuovo profilo $P'$, per costruzione, soddisferà tre proprietà fondamentali:
+1. Per ogni votante, l'ordine relativo tra $x$ e $z$ è rimasto invariato:
+   $$\forall i \in [k], \quad [\rho_i(x) \gt \rho_i(z) \iff \rho'_i(x) \gt \rho'_i(z)]$$
+2. lo stesso anche tra $x$ e $y$:
+   $$\forall i \in [k], \quad [\rho_i(x) \gt \rho_i(y) \iff \rho'_i(x) \gt \rho'_i(y)]$$
+3. tutti i votanti preferiscono $z$ a $y$:
+   $$\forall i \in [k], \quad \rho'_i(z) \gt \rho'_i(y)$$
+
+Possiamo ora applicare **l'Hp di validità di IIA**: poiché per ogni votante la posizione relativa tra $x$ e $z$ è rimasta invariata nel passaggio da $P$ a $P'$ --> per IIA deve restare invariata anche nei rispettivi ranking collettivi:
+$$\rho(x) \gt \rho(z) \iff \rho'(x) \gt \rho'(z)$$
+ma per l'ipotesi di assurdo sappiamo che
+$$\rho(x) \gt \rho(z)$$
+pertanto deve valere che
+$$\rho'(x) \gt \rho'(z)$$
+
+Applichiamo lo stesso ragionamento alla coppia $x,y$: per ogni votante la posizione relativa è rimasta invariata, quindi per IIA:
+$$\rho(y) \gt \rho(x) \iff \rho'(y) \gt \rho'(x)$$
+ma per l'ipotesi di assurdo sappiamo che
+$$\rho(y) \gt \rho(x)$$
+quindi
+$$\rho'(y) \gt \rho'(x)$$
+
+Mettendo insieme i risultati:
+$$\rho'(z) \lt \rho'(x) \lt \rho'(y)$$
+ossia per il principio di IIA il ranking collettivo di $P'$ deve continuare a rispettare l'ordine
+$$y \succ' x \succ' z$$
+
+Ma peer costruzioen del profilo $P'$ tutti i votanti preferiscono $z$ a $y$ --> **per il principio di unanimità U** deve valere che
+$$\rho'(z) \gt \rho'(y)$$
+Abbiamo ottenuto così l'assurdo:
+$$\rho'(z) \lt \rho'(x) \lt \rho'(y) \lt \rho'(z)$$
+
+---
+
+Quindi l'ipotesi per cui $0 \lt \rho(x) \lt n-1$ deve essere falsa, si conclude che:
+$$\rho(x) = 0 \lor \rho(x) = n-1$$
+$\blacksquare$
+
+### Passo 2 - Individuazione di un dittatore potenziale
+Vogliamo individuare ora un votante $j$ che eserciti un particolare potere sulla posizione di un'alternativa $x$ nel ranking collettivo.
+
+Per trovarlo, costruiamo una successione di $k+1$ profili:
+$$P_0, P_1, \dots, P_k$$
+in ciascuno dei quali l'alternativa $x \in [n]$ è polarizzante.
+
+Indichiamo con
+$$P_h = \left<r^h_1, r^h_2, \dots, r^h_k\right>$$
+il profilo $h$ nella successione di profili.
+
+Quindi:
+- $r_i^h$ è il ranking individuale del votante $i$ nel profilo $P_h$
+- $\rho^h_i$ è la funzione peso associata a quel ranking individuale
+- $r^h$ è il ranking collettivo corrispondente al profilo $P_h$
+- $\rho^h$ è la funzione peso associata al ranking collettivo $r^h$
+  
+Scegliamo ora arbitrariamente un'alternativa $x \in [n]$, allora la successione si costruisce come segue:
+1. costruiamo il profilo
+    $$P_0 = \left<r^0_1, r^0_2, \dots, r^0_k\right>$$ 
+    affinché tutti i votanti collochino $x$ in ultima posizione:
+    $$\forall i \in [k], \quad \rho^0_i(x) = 0$$
+    mentre le altre alternative possono essere ordinate arbitrariamente.
+2. costruiamo il profilo
+    $$P_1 = \left<r^1_1, r^1_2, \dots, r^1_k\right>$$
+    spostando $x$ dall'ultima alla prima posizione, ma esclusivamente nel ranking del primo votante:
+    $$\rho^1_1(x) = n-1, \quad \forall i \in [k] \setminus \{1\}, \quad \rho^1_i(x) = 0$$
+    $$\cdots$$
+
+In generale, il profilo 
+$$P_h = \left<r^h_1, r^h_2, \dots, r^h_k\right>$$
+è costruito in modo tale che:
+$$\rho^h_i(x) = n-1 \quad \text{per } i \in [h], \quad \rho^h_i(x) = 0 \quad \text{per } i \in [k] \setminus [h]$$
+ossia l'alternativa è prima per i primi $h$ votanti, ultima per i restanti $k-h$.
+
+<img src="imgs/8_9.png" width="400">
+
+Si osserva quindi che $x$ è polarizzante per ciascuno dei profili della successione, e che l'unica differenza tra due profili consecutivi $P_{h-1}$ e $P_h$ è che:
+$$\rho^{h-1}_h(x) = 0 \quad \text{mentre} \quad \rho^h_h(x) = n-1$$
+(infatti le posizioni delle altre alternative restano invariate tra i due profili).
+
+---
+
+Per il risultato del passo 1, poiché $x$ è polarizzante in ciascun profilo, deve valere:
+$$\forall h \in \{0,1,\dots,k\}, \quad \rho^h(x) \in \{0, n-1\}$$
+ovvero $x$ può classificarsi solo come prima o ultima in ciascun ranking collettivo.
+
+Possiamo stabilire con certezza la sua posizione collettiva solo nel primo e ultimo profilo per **unanimità**: 
+- In $P_0$ tutti i votanti votano $x$ ultima --> $\rho^0(x) = 0$
+- In $P_k$ tutti i votanti votano $x$ prima --> $\rho^k(x) = n-1$
+
+Quindi all'inizio $x$ si classifica prima e al termine della successione ultima. Ma per il passo 1 sappiamo che non può mai occupare una posizione intermedia --> **deve esistere un punto della successione nel quale $x$ passa direttamente da ultima a prima posizione** nel ranking collettivo.
+
+Sia $j$ l'indice del primo profilo nel quale $x$ si classifica prima nel ranking collettivo:
+$$j = \min\{h \in [k]: \rho^h(x) = n-1\}$$
+Questo indice, come detto, esiste necessariamente.
+
+Il profilo precedente $P_{j-1}$ è tale che $\rho^{j-1}(x) = 0$, e **differisce da $P_j$ solo per il ranking del votante $j$** --> il solo cambiamento della sua preferenza ha fatto sì che $x$ passi dall'ultima alla prima posizione nel ranking collettivo --> $j$ sembra esercitare un grande potere sul risultato della votazione... è un **dittatore potenziale**.
+
+**Potenziale** perché ancora abbiamo solo mostrato che $j$, in una successione di profili costruita ad hoc, è in grado di determinare un cambiamento radicale nella posizione collettiva di un'alternativa $x$.  
+
+Non sappiamo ancora però se $j$:
+- determini preferenze collettive anche tra alternative diverse da $x$;
+- determini il risultato collettivo per profili arbitrari, anche diversi da quelli della successione costruita.
+
+Dimostriamo questo nel passo 3.
+
+### Passo 3 - Dimostrazione che $j$ è effettivamente il dittatore
