@@ -175,3 +175,301 @@ Per l'**upper bound**, si dimostra il seguente teorema.
 > $\blacksquare$
 
 Combinando i due bound $PoA \ge k$ e $PoA \le k$ otteniamo il risultato finale $PoA = k$ --> il $PoA$ del Global Connection Game cresce linearmente con il numero di giocatori.
+
+### Price of Stability
+Studiamo ora quanto il miglior NE possa discostarsi dall'ottimo sociale. Consideriamo la seguente istanza di gioco con grafo a diamante:
+
+<img src="imgs/2_8.png" width="400"/>
+
+Qui la soluzione ottima consiste nel far passare tutti per il nodo intermedio, per cui viene acquistato un unico arco di costo non nullo $cost(S^*) = 1 + \varepsilon$, con ciascun giocatore che paga $\frac{1 + \varepsilon}{k}$.
+
+**Ricerca del NE**: consideriamo il giocatore $k$ --> il suo costo nell'ottimo sociale è $\frac{1 + \varepsilon}{k}$, però usando il suo arco diretto pagherebbe di meno: $\frac{1}{k}$. 
+
+Allora il giocatore cambia --> a quel punto restano $k-1$ giocatori a condividere l'arco di costo $1 + \varepsilon$ --> il costo individuale di ciascuno diventa $\frac{1 + \varepsilon}{k-1}$, che è maggiore di $\frac{1}{k}$ --> il giocatore $k-1$ paga $\frac{1 + \varepsilon}{k-1}$, ma se scegliesse il suo arco diretto pagherebbe $\frac{1}{k-1}$ --> anche lui cambia strategia e così a cascata.
+
+Si ottiene quindi un NE che è anche unico, dato che il giocatore $k$ ha sempre interesse a usare il suo arco diretto, indipendentemente da quello che fanno gli altri.  
+Il costo sociale di questo NE è:
+$$cost(S) = H_k = \sum_{j=1}^{k} \frac{1}{j}$$
+numero armonico di ordine $k$, che sappiamo essere tale che $H_k \le \ln(k) + 1$.
+
+Poiché l'equilibrio è unico:
+$$PoS(G) = \frac{cost(S)}{cost(S^*)} = \frac{H_k}{1 + \varepsilon}$$
+e potendo scegliere $\varepsilon$ arbitrariamente piccolo:
+$$\lim_{\varepsilon \to 0} \frac{H_k}{1 + \varepsilon} = H_k$$
+Abbiamo ottenuto quindi un lower bound per il PoS in generale per il problema del Global Connection Game (PoS = peggiore tra PoS (e quindi i migliori) tra tutte le istanze):
+$$PoS \ge H_k$$
+
+---
+
+Per dimostrare l'upper bound del PoS sfruttiamo una tecnica più generale molto importante in GT: **Potential Function Method**.
+
+Si vogliono dimostrare due risultati in particolare.
+
+**Teorema 1**: ogni istanza del Global Connection Game ammette almeno un NE in strategie pure e la better response dynamics converge sempre.
+
+**Teorema 2**: il PoS del Global Connection Game con $k$ giocatori è al più $H_k$: $PoS \le H_k$.
+
+## Potential Function Method
+Sia dato un qualsiasi gioco finito.  
+Allora una **exact potential function** è una funzione $\Phi$ che associa ad ogni profilo di strategie un numero reale.
+
+Consideriamo un qualsiasi profilo di strategie 
+$$S = (S_1, S_2, \ldots, S_k)$$
+e supponiamo che un generico giocatore $i$ modifichi unilateralmente la propria strategia da $S_i$ a $S'_i$, ottenendo il nuovo profilo di strategie
+$$S' = (S_{-i}, S'_i)$$
+Allora $\Phi$ è una **exact potential function** se, per ogni profilo $S$, per ogni giocatore $i$ e per ogni sua strategia alternativa vale che:
+$$\boxed{ \Phi(S) - \Phi(S') = cost_i(S) - cost_i(S') }$$
+ossia **la variazione della funzione potenziale coincide esattamente con la variazione del costo individuale del giocatore che ha cambiato strategia**  
+(e questo deve valere per ogni profilo, per ogni giocatore e per ogni possibile deviazione).
+
+<img src="imgs/2_9.png" width="400"/>
+
+Ogni gioco che ammetta una exact potential function prende il nome di **Potential Game**.
+
+Attenzione al fatto che la funzione potenziale non coincide necessariamente con il costo sociale.
+
+> **Teorema**: ogni potential game finito ammette almeno un NE in strategie pure. In particolare, un profilo che minimizzi $\Phi$ è un NE.
+>
+> **Dimostrazione**
+>
+> Sia $S$ un profilo di strategie che minimizza la funzione potenziale $\Phi$.
+>
+> Consideriamo un generico giocatore $i$ che modifica la propria strategia, ottenendo il profilo $S'$.
+>
+> Ma poiché $S$ minimizza $\Phi$ --> $\Phi(S) \le \Phi(S')$, ma ciò quindi $\Phi(S) - \Phi(S') \le 0$.  
+> Per definizione di funzione potenziale:
+> $$\Phi(S) - \Phi(S') = cost_i(S) - cost_i(S') \le 0$$
+> ossia $cost_i(S) \le cost_i(S')$ --> nessun giocatore può diminuire il proprio costo tramite deviazione unilaterale --> $S$ è un NE.
+>
+> $\blacksquare$
+
+Si osserva con la dimostrazione che in realtà **non è necessario considerare esclusivamente il minimo globale di $\Phi$**.  
+
+Definendo come *vicini di un profilo $S$* tutti i profili ottenibili da $S$ tramite una deviazione unilaterale di un giocatore, allora un profilo $S$ è un **minimo locale** di $\Phi$ se $\Phi(S) \le \Phi(S')$ per ogni profilo vicino $S'$.  
+La dimostrazione, chiaramente, vale anche in questo caso, pertanto possiamo affermare:
+$$\boxed{S \text{ è un NE} \iff S \text{ è un minimo locale di } \Phi}$$
+
+> **Teorema**: in ogni potential game finito, la better response dynamics converge sempre a un NE.
+>
+> **Dimostrazione**
+>
+> Partiamo da un profilo di strategie arbitrario $S$.  
+> Supponiamo che il giocatore $i$ non sia soddisfatto della propria strategia --> decide di cambiarla, ottenendo il profilo $S'$.
+>
+> Poiché si tratta di una better response, $cost_i(S) > cost_i(S')$ --> per definizione di funzione potenziale:
+> $$\Phi(S) - \Phi(S') = cost_i(S) - cost_i(S') > 0$$
+> ossia $\Phi(S) > \Phi(S')$.  
+>
+> Ciò significa che ad ogni passo iterativo della better response dynamics, la funzione potenziale diminuisce strettamente.  
+> Poiché il gioco è finito, esiste un numero finito di profili di strategie --> prima o poi raggiungeremo quello che minimizza almeno localmente $\Phi$ --> abbiamo quindi raggiunto un NE.
+>
+> $\blacksquare$
+
+### Relazione tra funzione potenziale e PoS
+> **Teorema**: sia dato un potential game con funzione potenziale $\Phi$. Supponiamo che per ogni profilo di strategie $S$, valga:
+> $$\frac{cost(S)}{A} \le \Phi(S) \le B \cdot cost(S)$$
+> per alcuni costanti $A, B > 0$.  
+> Allora:
+> $$\boxed{PoS \le AB}$$
+>
+> Intuitivamente cioè, se la funzione potenziale non si discosta troppo dal costo sociale --> esiste almeno un equilibrio che non si discosta troppo dall'ottimo sociale.
+>
+> **Dimostrazione**
+>
+> Siano:
+> $$S' = \argmin_S \Phi(S) \quad \text{e} \quad S^* = \argmin_S cost(S)$$
+> Sappiamo che $S'$ è un NE perché minimizza la funzione potenziale.  
+> Allora, per Hp e per la scelta di $S'$:
+> $$\frac{cost(S')}{A} \le \Phi(S') \le \Phi(S^*) \le B \cdot cost(S^*)$$
+> da cui:
+> $$cost(S') \le AB \cdot cost(S^*)$$
+> e quindi:
+> $$\frac{cost(S')}{cost(S^*)} \le AB$$
+> Abbiamo quindi trovato un NE il cui costo è al più $AB$ volte quello dell'ottimo sociale --> $PoS \le AB$ (non è necessariamente il NE migliore, ma questo è sufficiente per boundare il PoS).
+>
+> $\blacksquare$
+
+---
+
+Tornando al Global Connection Game, un'osservazione importante è che una **best response** può essere calcolata in **tempo polinomiale**.  
+
+Supponiamo che nella dinamica iterativa tocchi al giocatore $i$, con le strategie degli altri fissate.  
+Allora $i$ può ripesare gli archi del grafo come segue:
+$$c'_e = \frac{c_e}{k_e(S_{-i}) + 1}$$
+dove $k_e(S_{-i})$ è il numero di giocatori che stanno già usando l'arco $e$.
+
+Quindi il peso $c_e'$ rappresenta quanto pagherebbe $i$ se decidesse di usare quell'arco --> calcolare la best response equivale così a trovare un cammino minimo da $s_i$ a $t_i$ nel grafo così ripesato.
+
+---
+
+## Potential Function del Global Connection Game
+
+Vogliamo dimostrare che il GCG è un Potential Game per poi sfruttare i risultati appena dimostrati per boundare il PoS.
+
+Consideriamo la seguente funzione:
+$$\boxed{\Phi(S) = \sum_{e \in E} \Phi_e(S)}$$
+dove:
+$$\boxed{\Phi_e(S) = c_e \cdot H_{k_e(S)}}$$
+Dove ricordiamo che $k_e(S)$ è il numero di giocatori che stanno usando l'arco $e$ nel profilo $S$.  
+Ricordando la definizione di numero armonico $H_k = \sum_{j=1}^{k} \frac{1}{j}$ e ponendo $H_0 = 0$, possiamo riscrivere la funzione potenziale come:
+$$\Phi(S) = \sum_{e \in E} c_e \cdot \sum_{j=1}^{k_e(S)} \frac{1}{j}$$
+In questo modo gli archi non usati da alcun giocatore danno contributo nullo alla funzione potenziale ($k_e(S) = H_0 = 0$ in quel caso).
+
+es. un arco con costo $c_e$ usato da tre giocatori contribuisce alla funzione potenziale con:
+$$\phi_e(S) = c_e \left(1 + \frac{1}{2} + \frac{1}{3}\right)$$
+
+---
+
+Per dimostrare i risultati desiderati ci servono due lemmi: 
+- il primo mette in relazione la funzione potenziale con il costo sociale --> lo possiamo usare per fornire un upper bound al PoS sfruttando il teorema precedente, ammesso che $Phi$ sia una exact potential function per il GCG;
+- il secondo ci garantisce che $\Phi$ è effettivamente una exact potential function per GCG 
+
+
+
+> **Lemma 1**: Per ogni profilo di strategie $S$ nel GCG, vale che:
+> $$\boxed{cost(S) \le \Phi(S) \le H_k \cdot cost(S)}$$
+>
+> **Dimostrazione**
+>
+> Per ogni arco appartenente alla rete costruita $N(S)$, sappiamo che
+> $$1 \le k_e(S) \le k \quad \text{e quindi} \quad 1 \le H_{k_e(S)} \le H_k$$
+> Si ricorda inoltre che $cost(S) = \sum_{e \in N(S)} c_e$.  
+> Poiché gli archi non usati hanno contributo nullo alla funzione potenziale:
+> $$\Phi(S) = \sum_{e \in E} c_e H_{k_e(S)} = \sum_{e \in N(S)} c_e H_{k_e(S)}$$
+> Ma allora sicuramente $\Phi(S) \ge \sum_{e \in N(S)} c_e = cost(S)$ e, usando l'upper bound sul numero armonico:
+> $$\Phi(S) \le \sum_{e \in N(S)} c_e H_k = H_k \cdot cost(S)$$
+> Combinando le due disuguaglianze otteniamo il risultato desiderato:
+> $$cost(S) \le \Phi(S) \le H_k \cdot cost(S)$$
+>
+> $\blacksquare$
+
+> **Lemma 2**
+> 
+> Sia $S = (P_1, \ldots, P_k)$ un profilo di strategie e sia $P_i'$ un cammino alternativo per il giocatore $i$.  
+> Definendo $S' = (S_{-i}, P_i')$, allora vale che:
+> $$\boxed{\Phi(S) - \Phi(S') = cost_i(S) - cost_i(S')}$$
+>
+> **Dimostrazione**
+>
+> Consideriamo un qualsiasi profilo di strategie $S$.  
+> Supponiamo che il giocatore $i$ cambi cammino, passando da $P_i$ a $P_i'$, ottenendo il nuovo profilo $S' = (S_{-i}, P_i')$.  
+> Vogliamo dimostrare che:
+> $$\Phi(S) - \Phi(S') = cost_i(S) - cost_i(S')$$
+> L'idea della dimostrazione è analizzare separatamente il contributo di ogni arco alla variazione del costo individuale e della funzione potenziale.
+>
+> Distinguiamo tre casi:
+> 
+> <img src="imgs/2_10.png" width="400"/>
+>
+> **Caso 1: archi appartenenti a entrambi i cammini**: supponiamo 
+> $$e \in P_i \cap P_i'$$
+> il giocatore cioè utilizzava l'arco anche prima del cambiamento di strategia. Allora $k_e(S') = k_e(S)$, non cambia il costo pagato dal giocatore $i$ per quell'arco, né il contributo alla funzione potenziale. Le variazioni sono entrambe nulle.
+>
+> **Caso 2: archi aggiunti**:
+> $$e \in P_i' \setminus P_i$$
+> il giocatore $i$ usa l'arco solo nel nuovo cammino, quindi $k_e(S') = k_e(S) + 1$.
+>
+> **Variazione del costo individuale**: prima il giocatore non pagava nulla per quell'arco, ma adesso paga $\frac{c_e}{k_e(S) + 1}$, quindi il costo aumenta di
+> $$\Delta cost_i = \frac{c_e}{k_e(S) + 1}$$
+>
+> **Variazione della funzione potenziale**: prima della deviazione:
+> $$\Phi_e(S) = c_e \cdot \left(1 + \frac{1}{2} + \ldots + \frac{1}{k_e(S)}\right)$$
+> ora:
+> $$\Phi_e(S') = c_e \cdot \left(1 + \frac{1}{2} + \ldots + \frac{1}{k_e(S)} + \frac{1}{k_e(S) + 1}\right)$$
+> per una variazione totale pari a:
+> $$\Delta \Phi_e = \Phi_e(S') - \Phi_e(S) = \frac{c_e}{k_e(S) + 1}$$
+> torna così che $\Delta \Phi_e = \Delta cost_i$.
+>
+> **Caso 3: archi abbandonati**:
+> $$e \in P_i \setminus P_i'$$
+> **Variazione del costo individuale**: prima il giocatore pagava $\frac{c_e}{k_e(S)}$, ora non paga più nulla per quell'arco:
+> $$\Delta cost_i = -\frac{c_e}{k_e(S)}$$
+> **Variazione della funzione potenziale**: prima della deviazione:
+> $$\Phi_e(S) = c_e \cdot \left(1 + \frac{1}{2} + \ldots + \frac{1}{k_e(S)}\right)$$
+> ora:
+> $$\Phi_e(S') = c_e \cdot \left(1 + \frac{1}{2} + \ldots + \frac{1}{k_e(S) - 1}+ 0 \right)$$
+> per una variazione totale pari a:
+> $$\Delta \Phi_e = \Phi_e(S') - \Phi_e(S) = -\frac{c_e}{k_e(S)}$$
+> anche in questo caso $\Delta \Phi_e = \Delta cost_i$.
+>
+> Ma quindi per ogni arco interessato alla deviazione, la variazione di costo individuale coincide con la variazione del suo contributo alla funzione potenziale --> sommando su tutti gli archi otteniamo:
+> $$\Phi(S') - \Phi(S) = cost_i(S') - cost_i(S) \iff \Phi(S) - \Phi(S') = cost_i(S) - cost_i(S')$$
+> abbiamo così dimostrato che $\Phi$ è un'exact potential function per il Global Connection Game.
+
+Dal Lemma 2 segue quindi che GCG è un Potential Game --> possiamo applicare i teoremi dimostrati precedentemente per concludere che:
+- ogni istanza ammette almeno un equilibrio di Nash in strategie pure;
+- la better response dynamics converge sempre a un NE;
+
+Inoltre dal Lemma 1 sappiamo che:
+$$cost(S) \le \Phi(S) \le H_k \cdot cost(S)$$
+Possiamo così applicare il teoream sulla relazione tra funzione potenziale e PoS, ponendo in particolare $A = 1$ e $B = H_k$, ottenendo l'upper bound:
+$$PoS \le AB = H_k$$
+
+---
+
+Combinando il lower bound e l'upper bound $PoS \ge H_k$ e $PoS \le H_k$ otteniamo il risultato finale:
+$$\boxed{PoS = H_k}$$
+e poiché $H_k \le \ln(k) + 1$ capiamo quindi che il PoS cresce logaritmicamente rispetto al numero di giocatori, a differenza del PoA che cresce linearmente.
+
+## Determinare se un GCG ammette un NE con costo al più $C$
+Abbiamo dimostrato che:
+- un NE esiste sempre
+- la better response dynamics converge sempre
+- una singola best response può essere calcolata in tempo polinomiale
+- esiste sempre almeno un equilibrio con costo al più $H_k$ volte quello dell'ottimo sociale
+
+Tutto ciò non implica però che sia facile individuare un NE con un certo costo sociale.
+
+> **Teorema**: Data un'istanza del GCG e un valore $C$, determinare se esiste un NE di costo sociale al più $C$ è un problema NP-completo.
+
+La dimostrazione procede tramite riduzione dal **3-Dimensional Matching Problem (3DM)**, noto problema NP-completo.  
+Il problema ha il seguente **input**:
+- tre insiemi disgiunti $X, Y, Z$, ciascuno di cardinalità $n$
+- un insieme di triple $T \subseteq X \times Y \times Z$
+
+Si vuole rispondere alla domanda: esiste un sottinsieme $M \subseteq T$ costituito esattamete da $n$ triple, tale che ogni elemento di $X \cup Y \cup Z$ appaia in una e una sola tripletta di $M$?
+
+Sarebbe a dire, vogliamo selezionare $n$ triple disgiunte che, complessivamente, coprano tutti i $3n$ elementi.
+
+<img src="imgs/2_11.png" width="400"/>
+
+**Dimostrazione (informale)**
+
+Vogliamo dimostrare che $3DM \le_P GCG$, i.e. possiamo trasformare in tempo poly un'istanza del 3DM in un'istanza del GCG.
+
+Data un'istanza del 3DM, costruiamo un grafo diretto organizzato su tre livelli:
+- **Primo lvl**: $3n$ nodi, uno per ogni elemento di $X \cup Y \cup Z$;
+- **Secondo lvl**: un nodo per ogni tripla in $T$
+- **Terzo lvl**: un unico nodo di destinazione $t$, comune a tutti i player
+
+Si collega poi ogni nodo rappresentante una tripla al nodo destinazione $t$ tramite un arco di costo 3.
+
+<img src="imgs/2_12.png" width="400"/>
+
+Abbiamo così $3n$ giocatori, ciascuno dei quali vuole raggiungere la destinazione comune $t$ partendo dal proprio nodo sorgente.
+
+Fissiamo come soglia $C = 3n$, vogliamo dimostrare che:
+$$\exists \text{3D-Matching} \iff \exists \text{NE con costo sociale } \le C$$
+
+**Prima implicazione $\Rightarrow$**
+
+Supponiamo esista un 3D-Matching. Costruiamo allora un profilo di strategie $S$ in cui ogni giocatore sceglie il cammino che passa attraverso la tripla del matching a cui appartiene --> pooché abbiamo selezionato esatamente $n$ triple e ognuna usa un arco di costo 3 --> $cost(S) = 3n$
+
+**Perché $S$ è un NE**: ogni arco di costo 3 è condiviso esattamente da 3 giocatori --> ognuno paga $cost_i(S) = \frac{3}{3} = 1$.  
+
+Se un giocatore quindi decidesse di cambiare strategia, potrebbe scegliere solo una tripla non utilizzata dato che le triple del matching sono disgiunte --> dovrebbe sostenere l'intero costo dell'arco (3) --> nessun giocatore ha interesse a deviare unilateralmente --> $S$ è un NE di costo $3n$.
+
+**Seconda implicazione $\Leftarrow$**
+
+Supponiamo esista un NE $S$ tale che $cost(S) \le 3n$.  
+Poiché ogni arco che collega una tripla alla destinazione costa 3, possono essere selezionate al più $n$ triple.
+
+Tuttavia
+- si deve garantire che ognuno dei $3n$ giocatori raggiunga la destinazione $t$ (altrimenti il costo sarebbe infinito)
+- ciascuna tripla può servire al max 3 giocatori
+
+Quindi devono esser state selezionate almeno $n$ triple --> le triple selezionate sono esattamente $n$ e devono coprire tutti i $3n$ elementi senza sovrapposizioni --> abbiamo trovato un 3D-Matching.
+
+Si può dimostrare infine che il problema appartiene a NP: dato un profilo di strategia, si può verificarne il costo sociale e controllare in poly che nessun giocatore possa migliorare il proprio costo, calcolando le rispettive best response --> **il problema è NP-completo**.
+
+La cosa importante qui è che *garantire l'esistenza di un buon equilibrio non implica che sia computazionalmente semplice individuarlo*.
