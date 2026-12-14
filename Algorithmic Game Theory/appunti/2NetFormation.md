@@ -473,3 +473,15 @@ Quindi devono esser state selezionate almeno $n$ triple --> le triple selezionat
 Si può dimostrare infine che il problema appartiene a NP: dato un profilo di strategia, si può verificarne il costo sociale e controllare in poly che nessun giocatore possa migliorare il proprio costo, calcolando le rispettive best response --> **il problema è NP-completo**.
 
 La cosa importante qui è che *garantire l'esistenza di un buon equilibrio non implica che sia computazionalmente semplice individuarlo*.
+
+---
+
+### Esercizio
+
+<img src="imgs/2_13.png" width="400"/>
+
+<img src="imgs/2_14.png" width="400"/>
+
+<img src="imgs/2_15.png" width="400"/>
+
+<img src="imgs/2_16.png" width="400"/>
