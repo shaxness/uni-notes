@@ -319,7 +319,7 @@ dove `-t` è opzione che permette di assegnare un tag all'immagine (in questo ca
 
 Si può anche specificare eventualmente una versione: `docker build -t getting-started:1.0 .`  
 
-Il nome atteso del Dockerfile è `Dockerfile`, ma si può usare l'opzione `-f` per specificare un nome diverso:
+Docker cerca automaticamente un file chiamato `Dockerfile` nella directory indicata come build context, ma si può usare l'opzione `-f` per specificare un nome diverso:
 ```bash
 docker build -f Dockerfile.dev -t getting-started:dev .
 ```
@@ -458,3 +458,466 @@ docker image prune
 Per ottenere info dettagliate su un'immagine: `docker inspect imageid` dove il comando restituisce info strutturate come identificativo dell'immagine, layer che la compongono, configurazione, metadati tipo data di creazione...
 
 ---
+
+Una volta costruita un'immagine, possiamo istanziare ed eseguire un container tramite `docker run`:
+```bash
+docker run [OPTIONS] IMAGE [COMMAND] [ARGS]
+```
+dove `COMMAND` e `ARGS` permettono di specificare il comando da eseguire e i relativi argomenti.
+
+es. riprendendo l'esempio della to-do list Node.js:
+```bash
+docker run -dp 3000:3000 getting-started
+```
+avvia un container in background, associando la porta 3000 dell'host alla 3000 del container. 
+
+Tra le principali opzioni di `docker run`:
+- `--name` assegna un nome al container 
+- `-d` *detatched mode* esegue il container in background
+- `-i` *interactive mode* mantiene aperto lo standard input del container
+- `-t` alloca uno pseudo-terminal per il container (TTY)
+- `--expose` dichiara una porta interna del container da esporre all'esterno (non pubblica automaticamente la porta sull'host)
+- `-p` *publish*: associa una porta dell'host a una porta del container 
+- `-v` collega un volume o una dir dell'host al container
+- `-e` imposta variabili d'ambiente
+- `--rm` rimuove automaticamente il container quando termina l'esecuzione
+- `--restart` definisce una politica di riavvio automatico
+
+Alcune di queste opzioni meritano un approfondimento:  
+
+**Detached vs. Interactive mode**: con `-d`, eseguendo il container in bg, si mantiene libero il terminale dell'host --> è particolarmente utile per applicazioni server che devono rimanere continuamente in esecuzione.
+
+Le opzioni `-i` e `-t` invece vengono frequentemente usate insieme (`-it`): es. `docker run -it ubuntu /bin/bash` avvia un container ubuntu e apre una shell interattiva al suo interno.  
+Il punto di `-t` è che con lo pseudo-terminale possiamo gestire funzionalità tipiche del terminale (es. con solo `-i` non visualizzeremmo il prompt, non avremmo il solito comportamento con TAB etc...)
+
+**Environment variables**: possiamo impostare le variabili d'ambiente in due momenti diversi:
+- **Build time** tramite l'istruzione `ENV` nel Dockerfile facciamo sì che le variabili siano disponibili anche nei container derivati dall'immagine
+- **Runtime** tramite l'opzione `-e` di `docker run`
+
+**Automatic Removal**: normalmente, come detto, se il container termina passa allo stato `exited` continuando però ad esistere. Con `--rm` possiamo richiedere la sua rimozione automatica al termine dell'esecuzione.  
+Particolarmente utile quindi per container usati per operazioni temporanee
+
+**Restart policy**: meccanismo utile per la **fault tolerance**: l'opzione `--restart` consente di specificare una politica di riavvio automatico del container, in particolare:
+- `always` fa sì che il container venga riavviato automaticamente se termina, indipendentemente dal codice di uscita
+- `on-failure` riavvia il container solo se termina con un codice di errore (diverso da 0)
+
+---
+
+Riprendiamo i comandi legati al ciclo di vita del container:
+- `docker ps` elenca i container attivi
+- `docker ps -a` elenca anche i container terminati (Exited)
+- `docker stop containerid` ferma un container attivo
+- `docker start containerid` riavvia un container fermo
+- `docker kill containerid` termina forzatamente un container attivo
+- `docker rm containerid` rimuove un container fermo
+
+`docker kill` può essere utile in particolare durante lo svolgimento dei progetti per simulare il fallimento di un componente dell'applicazione e verificare la capacità del sistema di reagire al guasto (*fault injection*).
+
+Per arrestare tutti i container attivi `docker stop $(docker ps -q)`, per arrestare e rimuovere tutti i container `docker rm -f $(docker ps -aq)`.  
+L'opzione `-q` restituisce solo gli identificativi dei container, senza ulteriori dettagli, mentre `$(...)` permette di usare l'output di un comando come input di un altro.  
+Il secondo comando è da usare con cautela dato che elimina tutti i container dell'host e i rispettivi writable layer.
+
+---
+
+`docker exec` permette di eseguire un comando all'interno di un container già in esecuzione:
+```bash
+docker exec [OPTIONS] CONTAINER [COMMAND] [ARGS]
+```
+un uso molto frequente è l'avvio di una shell interattiva: `docker exec -it mycontainer /bin/bash`.
+
+La differenza rispetto a `docker run` è che qui il container è già in esecuzione, mentre con `docker run` lo si crea e avvia ex-novo.
+
+---
+
+Per ottenere info dettagliate su un container `docker inspect containerid` (come per le immagini) --> visualizziamo info legate alla configurazione, rete, volumi e stato del container.
+
+Per visualizzare i log del container `docker logs containerid`
+
+Il comando `docker cp` serve a copiare file tra host e container.  
+Dal container all'host: `docker cp containerid:path localpath` (sorgente == container, destinazione localpath == host).  
+Dall'host al container: `docker cp localpath containerid:path` (sorgente == localpath dell'host, destinazione == path del container).
+
+A differenza del `COPY` nel Dockerfile, questo comando agisce sul file system di un container già esistente (non durante la costruzione dell'immagine).
+
+### Docker networking
+I container devono poter comunicare sia con sistemi esterni (**external communication**) che con altri container (**internal communication**).
+
+Come anticipato, con l'opzione `-p` (*publish*) di `docker run` possiamo associare una porta dell'host ad una interna del container, sintassi `-p hostPort:containerPort`.  
+es. `docker run -d -p 8080:80 nginx` --> le richieste indirizzate alla porta 8080 dell'host vengono inoltrate alla porta 80 del container, sul quale è in ascolto il web server Nginx.
+
+Più container possono usare la stessa porta interna, grazie all'isolamento fornito dai *network namespaces*. 
+
+Pubblicare le porte di un container può rappresentare un **security issue** in quanto rende i servizi accessibili anche dall'esterno dell'host --> si può limitare l'accesso alla sola macchina host tramite binding all'indirizzo di loopback `127.0.0.1.` (`docker run -d -p 127.0.0.1:8080:80 nginx`)
+
+Si ribadisce la differenza tra `EXPOSE` e `-p`: la prima dichiara una porta usata dal container, e si può definire nel Dockerfile oppure tramite `--expose` di `docker run` --> **non effettua port mapping**. La seconda è quella che effettivamente pubblica la porta del container sull'host, e avviene solo in `docker run`.
+
+---
+
+**Docker gestisce dinamicamente l'assegnazione degli IP ai container**, in particolare il Docker daemon si occupa di:
+- gestire le subnet delle reti Docker
+- assegnare gli IP ai container
+
+Di default, *l'hostname del container corrisponde al suo container ID*, possiamo modificarlo con `docker run --hostname myhost ubuntu` (diverso da `--name`, che invece assegna un nome al container per poterlo identificare più facilmente).
+
+---
+
+Il networking di Docker è **pluggable**, ossia supporta diversi driver di rete, ognuno dei quali implementa un diverso comportamento di rete. Ci si concentra su due driver principali: **bridge** e **host**.
+
+Il driver `bridge` è il **driver di rete di default** usato da Docker se non viene specificata rete diversa: si usa quando **si vuole consentire la comunicazione tra container in esecuzione sullo stesso host**.  
+Implementa un **software bridge**, i.e. un dispositivo di rete virtuale che permette di collegare i container appartenenti alla stessa rete --> container su software bridge diversi sono normalmente isolati, container nello stesso bridge possono comunicare tra loro.  
+
+Questi meccanismi sono implementati tramite il **network namespace** del kernel Linux, che consente di fornire ai container una propria vista delle risorse di rete.  
+Vedremo come Docker Compose crei automaticamente un bridge network per consentire la comunicazione tra container di un'applicazione multi-container.
+
+Il driver `host` rimuove l'isolamento di rete tra container e host --> il container usa direttamente il network stack dell'host, non gli viene quindi assegnato un IP privato e indipendente. 
+
+<img src="imgs/2_17.png" alt="Docker Networking" width="400"/>
+
+### Docker volumes
+Abbiamo visto come il writable layer di un container sia **effimero** --> i **Docker Volumes** sono il meccanismo principalmente usato per memorizzare in modo persistente i dati generati/utilizzati dai container.
+
+I dati sopravvivono quindi al ciclo di vita del container, il volume non aumenta la dimensione dell'immagine e più container possono usare lo stesso volume.  
+
+Per gestire i volumi, Docker crea delle dir all'interno della propria directory storage sull'host, percorso Linux standard `/var/lib/docker/volumes/`.  
+Quando si collega un named volume a un container *se il volume non esiste Docker lo crea*, altrimenti usa quello esistente.
+
+Il *mount point* è il percorso nel container tramite cui questo può accedere al volume, esterno al writable layer del container.
+
+<img src="imgs/2_18.png" alt="Docker Volumes" width="400"/>
+
+Per collegare un volume a un container si usa l'opzione `-v` o `--volume` di `docker run`:
+```bash
+docker run -v source:destination:[options] imageid
+```
+es. `docker run -v myvol:/data myapp` dove `myvol` è il nome del volume e `/data` è il mount point nel container. 
+
+Si può anche montare il volume in modalità *read-only* tramite l'opzione `:ro` (es. `docker run -v myvol:/data:ro myapp`).
+
+Per gestire i volumi:
+- `docker volume create myvol` crea un named volume
+- `docker volume ls` elenca i volumi esistenti
+- `docker volume inspect myvol` mostra info dettagliate sul volume 
+- `docker volume rm myvol` rimuove un volume (solo se non è in uso da alcun container)
+
+Si può dichiarare il mount point di un volume anche nel Dockerfile tramite l'istruzione `VOLUME ["/data"]` --> stiamo specificando il percorso interno al container destinato allo storage persistente --> il nome del volume/percorso specifico sull'host sarà stabilito all'avvio del container.
+
+Si può usare `docker cp` anche per trasferire dati in un mounted volume `docker cp ./dataset.csv mycontainer:/data/dataset.csv` --> se `/data` è il mount point di un volume, il file `dataset.csv` sarà copiato nel volume invece che nel writable layer del container.
+
+---
+
+Vediamo un esempio pratico di aggiunta di un volume all'applicazione Node.js della to-do list. L'applicazione usa SQLite e memorizza i dati nel file `/etc/todos/todo.db` --> senza un volume, rimuovendo il container perderemmo tutti i dati della to-do list.
+
+Riscriviamo quindi il Dockerfile come segue:
+```Dockerfile
+FROM node:24-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN yarn install --production
+COPY . .
+ENV SQLITE_DB_LOCATION=/etc/todos/todo.db
+RUN mkdir -p /etc/todos
+VOLUME ["/etc/todos"]
+EXPOSE 3000
+CMD ["node", "src/index.js"]
+```
+Ciò che è cambiato rispetto al Dockerfile precedente:
+- `ENV SQLITE_DB_LOCATION=/etc/todos/todo.db` imposta la variabile d'ambiente che indica il percorso del database SQLite
+- `RUN mkdir -p /etc/todos` crea la directory `/etc/todos` che rappresenta il mount point del volume
+- `VOLUME ["/etc/todos"]` dichiara il mount point del volume all'interno del container
+
+Si costruisce poi l'immagine con il comando:
+```bash
+docker build -t getting-started-vol -f Dockerfile.vol .
+```
+per poi avviare il container associandogli un named volume:
+```bash
+docker run -dp 3000:3000 -v todo-data:/etc/todos getting-started-vol
+``` 
+Un aspetto importante che lega i **volumi** ad **architetture a microservizi** è il seguente: se ogni replica di un microservizio conserva il proprio stato internamente, diventa complesso gestire la consistenza dei dati.  
+Al contrario, se lo stato è memorizzato esternamente --> possiamo replicare i container facendo in modo che accedano allo stesso storage, semplificando lo **scaling** dei microservizi (chiaramente però tocca gestire concorrenza)
+
+**Vantaggi dell'uso dei volumi**:
+- *Fully managed by Docker*
+- *Easy to backup or migrate*: i dati possono essere copiati e trasferiti separatamente dal container
+- *Gestibili tramite comandi e API*
+- *Supporto su Windows e Linux*
+- *Uno stesso volume può essere usato da più container contemporaneamente*
+- *Possibilità di memorizzare i contenuti cifrandoli*
+- **Adatti a workload ad alta inensità di scrittura**, in quanto come detto i volumi sono più performanti del writable layer del container (es. database, logging...)
+
+*esempi di uso dei volumi: un dataset per il training di un modello, che non conviene incorporare nell'immagine; i dati persistenti di un database, i file di log che vogliamo conservare anche post-rimozione del container...*
+
+### Docker Hands-on
+Vediamo qualche esempio pratico.  
+
+es. 1  
+`docker run hello-world` --> Docker verifica se l'immagine è disponibile localmente, in caso contrario la scarica dal Docker Hub, crea il container ed esegue il comando previsto dall'immagine.  
+Il programma si limita a stampare un msg --> il container termina immediatamente, con `docker ps` non lo vediamo, con `docker ps -a` lo vediamo in stato `exited`.
+
+Se poi si vuole rimuovere l'immagine `hello-world` basta usare `docker rmi hello-world`, *solo dopo che il container ad essa associato è stato rimosso* (`docker rm containerid`).
+
+
+es. 2  
+`docker run apline /bin/echo "hello world"` --> stavolta usiamo Alpine Linux (una distro particolarmente leggera) e specifichiamo il comando da eseguire all'interno del container.
+
+**Hands-on networking**: qui un esempio che mostra la comunicazione tra container.
+
+Si esegue un web server nginx creando un container dall'immagine `nginx`, cone nome web, in modalità detached e associando la porta 80 dell'host all'80 del container:
+```bash
+docker run -dp 80:80 --name web nginx
+```
+Aprendo nel browser `http://localhost:80` vedremo quindi la pagina di default del web server Nginx.
+
+---
+
+Creiamo a questo punto una **custom bridge network** tramite cui due container potranno comunicare tra loro:
+```bash
+docker network create -d bridge my_net
+```
+--> abbiamo creato la rete virtuale `my_net` usando il bridge network driver.  
+Avviamo poi il container `web` collegandolo a questa rete:
+```bash
+docker run -dp 80:80 --name web --network=my_net nginx
+```
+Avviamo ora un secondo container, stavolta in modalità interattiva per eseguire comandi al suo interno
+```bash
+docker run -it --network=my_net --name web_test busybox
+```
+dove `busybox` è un'immagine Linux minimale che contiene strumenti di base. 
+
+Dalla shell del container BusyBox a questo punto eseguiamo `wget -O http://web:80/`, che invia una richiesta HTTP al container `web` nginx e stampa sul terminale la risposta ricevuta.  
+La cosa fondamentale è che **non abbiamo avuto bisogno di conoscere l'IP del container nginx, abbiamo invece usato direttamente il suo nome `web`** grazie all'uso di un bridge condiviso.
+
+<img src="imgs/2_19.png" alt="Docker Networking Hands-on" width="400"/>
+
+---
+
+**Hands-on Dockerfile**: costruiamo un'immagine contenente un web server Apache con una semplice pagina HTML.
+```Dockerfile
+FROM ubuntu:22.04
+
+# Install dependencies
+RUN apt-get update -y && \
+    apt-get install -y apache2 && \
+    apt-get clean
+
+# Add simple web page
+RUN echo "Hello World!" > /var/www/html/index.html
+
+EXPOSE 80
+
+CMD ["apache2ctl", "-D", "FOREGROUND"]
+```
+Il Dockerfile fa quindi quanto segue:
+1. usa Ubuntu come base image
+2. aggiorna gli indici dei pacchetti e installa Apache
+3. crea pagina HTML minimale
+4. dichiara la porta 80 come porta di rete del container
+5. avvia Apache all'esecuzione del container
+
+A questo punto costruiamo l'immagine:
+```bash
+docker build -t apache .
+```
+e avviamo il container
+```bash 
+docker run -d --name hello-apache -p 8080:80 apache
+```
+possiamo così accedere alla porta tramite `localhost:8080` e visualizzare la pagina HTML.
+
+Un dettaglio interessante nel Dockerfile è che in `CMD ["apache2ctl", "-D", "FOREGROUND"]` Apache viene avviato in foreground dentro il container, nonostante il container in sé venga avviato in detached mode rispetto al terminale dell'host --> quando il processo principale del container termina, il container stesso termina.    
+Non è una contraddizione perché il punto di vista del container e dell'host sono diversi. 
+
+Altra caratteristica è l'**ottimizzazione dell'immagine**:
+```Dockerfile
+RUN apt-get update -y && \
+    apt-get install -y apache2 && \
+    apt-get clean
+```
+Invece di usare tre istruzioni `RUN` separate, qui sono combinate in una sola tramite l'uso di `&&`. Se avessimo usato un `RUN` per istruzione, avremmo generato tre layer separati --> l'immagine finale sarebbe stata più grande e meno efficiente.
+
+<img src="imgs/2_20.png" alt="Dockerfile Hands-on" width="400"/>
+
+L'ottimizzazione è particolarmente utile quando si creano dei file temporanei durante la build dell'immagine, che non vogliamo siano presenti nell'immagine finale e quindi rimuoviamo dentro la stessa istruzione `RUN` che li ha creati (ricordiamo infatti che i layer delle immagini sono read-only --> se eliminiamo un file in un layer successivo, la sua copia originale sul layer precedente resta lì...)
+
+In questo senso un'ulteriore ottimizzazione è la seguente:
+```Dockerfile
+RUN apt-get update -y && \
+    apt-get install -y --no-install-recommends apache2 && \
+    rm -rf /var/lib/apt/lists/*
+```
+dove in particolare:
+- `--no-install-recommends` evita di installare pacchetti aggiuntivi non strettamente necessari
+- `rm -rf /var/lib/apt/lists/*` rimuove gli indici dei pacchetti, che non sono infatti più necessari durante l'esecuzione dell'applicazione
+
+In questo modo possiamo ridurre la dimensione finale dell'immagine.
+
+---
+
+**Hands-on Docker volumes**: dimostriamo la persistenza dei dati tramite un volume Docker.
+
+Creiamo il volume con `docker volume create myvol`, avviamo poi il container
+```bash
+docker run -d --name devtest -p 8080:80 
+  -v my-vol:/usr/share/nginx/html nginx:alpine
+```
+dove il volume `my-vol` è montato nella dir usata da nginx per memorizzare le pagine web.  
+Modifichiamo a questo punto la pagina web, scrivendo il file direttamente nel volume:
+```bash
+docker exec devtest sh -c 
+  'echo "Hello from my-vol" > /usr/share/nginx/html/index.html'
+```
+Rimuoviamo poi il container con `docker rm -f devtest` e creiamo un nuovo container collegato allo stesso volume:
+```bash
+docker run -d --name devtest2 -p 8080:80 
+  -v my-vol:/usr/share/nginx/html nginx:alpine
+```
+Il nuovo container visualizzerà la pagina modificata, dimostrando che i dati sono persistenti nel volume anche dopo la rimozione del container --> **il ciclo di vita del volume è indipendente da quello dei container**.
+
+## Docker image optimization
+Un aspetto importante nella costruzione di immagini Docker è il cercare di ridurne le dimensioni, in quanto:
+- **Reduced image size and disk usage**
+- **Faster image transfer, deployment and startup**
+- **Improved security**: meno software installato significa meno superficie di attacco
+- maggiore efficienza durante le fasi del ciclo di vita del software (CI/CD)
+
+---
+
+Esistono diverse tecniche per ottimizzare le immagini Docker.
+
+**Usare una immagine base minimale o distroless**: la prima tecnica consiste nell'usare immagini di partenza di dimensioni contenute.  
+Esempi di immagini **minimal** sono `alpine`, `minideb`... in alternativa altrimenti si possono usare delle immaingi **distroless**.
+
+Le immagini distroless contengono solo l'applicazione e le dipendenze necessarie per eseguirla, senza includere strumenti tipicamente presenti in una distro Linux completa (in particolare non hanno *shell*, *package managers* e altre utility generiche di sistema...).
+
+I vantaggi delle distroless sono una dimensione ridotta, ergo minore superficie d'attacco e maggiore difficoltà per un'attaccante di manomettere l'ambiente.  
+Lo svantaggio principale è una minore flessibilità (es. debugging, non possiamo accedere a una shell interna al container...)
+
+<img src="imgs/2_21.png" alt="Docker Distroless" width="400"/>
+
+---
+
+**Minimizzare il numero di layer per immagine**: già visto nell'esempio hands-on con Apache.  
+L'obiettivo qui è evitare layer non necessari tramite:
+- combinazione di comandi correlati in una singola istruzione `RUN`, via `&&` 
+- la rimozione di istruzioni `COPY`, `ADD` o `RUN` superflue
+
+---
+
+**Multistage builds**.  
+Le **multistage builds** consentono di *separare l'ambiente necessario per la costruzione di un'applicazione da quello necessario alla sua esecuzione*.
+
+Supponiamo di avere un'applicazione scritta in linguaggio compilato, come Go. Durante la compilazione abbiamo bisogno del codice sorgente, del compilatore e di eventuali dipendenze di sviluppo. Una volta ottenuto l'eseguibile però **non abbiamo necessariamente bisogno di conservare tutti questi strumenti nell'immagine finale**.
+
+Quindi ciò che si fa è dividere il Dockerfile in più **build stages**:
+
+<img src="imgs/2_22.png" alt="Docker Multistage Builds" width="400"/>
+
+Per capire meglio vediamo proprio un esempio applicativo con il seguente Dockerfile:
+```Dockerfile
+# Build stage
+FROM golang:1.21 AS builder
+
+WORKDIR /app
+COPY . .
+
+RUN go mod init myapp
+RUN go mod tidy
+RUN go build -o myapp
+
+# Final stage
+FROM alpine:3.20
+
+COPY --from=builder /app/myapp /usr/local/bin/myapp
+
+CMD ["myapp"]
+```
+Allora nel **build stage** si usa un'immagine contenente l'ambiente di sviluppo Go che chiamiamo `builder` ( `FROM golang:1.21 AS builder` ). Si copia poi il codice sorgente e si eseguono i comandi di inizializzazione, risoluzione delle dipendenze (`go mod init`, `go mod tidy`) e compilazione (`go build -o myapp`).
+
+Si inizia il **final stage** usando un'immagine base molto più leggera (`FROM alpine:3.20`). L'istruzione fondamentale qui è:
+```Dockerfile
+COPY --from=builder /app/myapp /usr/local/bin/myapp
+```
+infatti attraverso `--from=builder` stiamo specificando che il file da copiare **non viene dal build context dell'host**, ma dal file system del precedente build stage `builder`.  
+Si definisce infine il comando da eseguire all'avvio del container (`CMD ["myapp"]`).
+
+Si ottiene così un'immagine finale che non contiene il compilatore Go, il codice sorgente e gli strumenti di sviluppo, ma solo l'eseguibile e l'ambiente necessario a runtime.
+
+---
+
+**Expolit layer caching**: durante la costruzione di un'immagine, Docker può riusare i risultati delle istruzioni già eseguite tramite una **build cache** --> l'ordine delle istruzioni nel Dockerfile è quindi importante per ottimizzare la build.
+
+Se cambia un'istruzione --> Docker normalmente deve rieseguire anche tutte le istruzioni successive che dipendono da essa.  
+Per questi motivi l'idea di ottimizzazione è **collocare all'inizio (prima di `COPY`) le istruzioni che cambiano raramente** e invece alla fine quelle che cambiano più frequentemente (es. le dipendenze di un'applicazione cambiano meno spesso del codice sorgente).
+
+<img src="imgs/2_23.png" alt="Docker Build Cache" width="400"/>
+
+<img src="imgs/2_24.png" alt="Docker Build Cache" width="400"/>
+
+---
+
+**Usare il file `.dockerignore`**: si tratta di un file che consente di specificare quali file e dir escludere dal build context
+
+Ciò permette di ridurre la quantità di dati trasferiti durante la build, evitare di inserire file inutili nell'immagine, evitare modifiche a file irrilevanti che invalidino inutilmente la cache.
+
+File tipicamente esclusi: `node_modules`, `.git`, `*.log`, `__pycache__`...
+
+---
+
+**Keep application data in a volume**: si evita di memorizzare grandi quantità di dati direttamente nelle immagini del container.  
+Ad es. invece di incorporare nell'immagine un grande dataset necessario ad addestrare un modello di ML, possiamo memorizzarlo in un volume --> in questo modo si riduce la dimensione dell'immagine e si può condividere i dati tra container diversi.
+
+<img src="imgs/2_25.png" alt="Docker Volumes for Data" width="400"/>
+
+## Docker: sizing containers
+Abbiamo finora visto come Docker usa i meccanismi offerti nativamente da Linux per implementare l'isolamento dei container (i **namespaces**).  
+Vediamo ora come Docker sfrutta l'altro meccanismo fondamentale studiato: i **cgroups**.
+
+**Di default, i container non hanno alcun limite alle risorse** --> se non li specifichiamo, un container può usare tutta la CPU, memoria e altre risorse che il SO gli consente di usare --> ciò è problematico se si hanno più container in esecuzione sullo stesso host.
+
+Docker permette di configurare dei limiti attraverso apposite opzioni del comando `docker run`, implementate usando i meccanismi dei cgroups del kernel Linux.
+
+### Docker sizing memory
+Limitare la quantità di RAM utilizzabile da un container è importante per evitare situzioni di **out-of-memory** (**OOM**), che può portare il kerner a terminare dei processi per liberare risorse.
+
+Docker configura il proprio daemon in modo da renderlo meno probabile candidato alla terminazione rispetto ai processi dei container, tramite un suo OOM score.
+
+Si possono imporre due tipi di vincoli sulla memoria:
+- **hard limit** se si stabilisce un limite massimo assoluto sulla quantità di memoria che un container può usare.  
+Viene specificato con `--memory` (es. `docker run --memory 512m myapp` limita il container a 512 MB di RAM).
+- **soft limit** se si stabilisce invece un vincolo meno rigido, che può esser superato se ci sono risorse disponibili sufficienti. Si specifica tramite `--memory-reservation`.  
+Il soft limit ha senso quando il sistema rileva una scarsa disponibilità di memoria o si trova in una situazione di memory contention.
+
+es. 
+```bash
+docker run -it --memory-reservation=256m --memory=512m ubuntu /bin/bash
+```
+in questo caso si ha un soft limit di 256 MB e un hard limit di 512 MB.
+
+### Docker sizing CPU
+Quattro principali opzioni per limitare l'uso della CPU da parte di un container:
+- `--cpus` consente di imporre un hard limit alla quantità di CPU utilizzabile dal container  
+es. `docker run -it --cpus=2 alpine /bin/sh` ci dice che il container può usare complessivamente una quantità di tempo di CPU equivalente a 2 CPU complete (oppure `--cpus=.5` per metà CPU)
+- `--cpu-quota` specifica la massima quantità di tempo di CPU utilizzabile durante un intervallo, specificato da `--cpu-period`.  
+es. `docker run -it --cpu-period=100000 --cpu-quota=50000 alpine bin/sh` ci dice che il container può usare al massimo 50.000 microsecondi di CPU ogni 100.000 microsecondi (50% della CPU)
+- `--cpuset-cpus` permette di specificare **su quali** CPU o core logici dell'host possono essere eseguiti i processi del container (es. `--cpuset-cpus="0,1"` limita il container ai core 0 e 1)
+- `--cpu-shares` permette di specificare un **peso relativo di CPU** al container, che serve a determinare la priorità di accesso alla CPU rispetto ad altri container in esecuzione sullo stesso host.
+
+### Resizing containers
+Analogamente a quanto visto con le VM, anche i container possono essere ridimensionati dinamicamente --> il **container resizing** permette di modificare i limiti relativi a risorse hardware come CPU e memoria anche **mentre il container è in esecuzione**, senza quindi necessità di arrestarlo e ricrearlo --> si parla di **dynamic vertical scaling**.
+
+Per effettuare tale operazione si usa il comando:
+```bash
+docker update [OPTIONS] CONTAINER [CONTAINER...]
+```
+es. `docker update --cpu-shares 512 containerID` modifica il peso relativo di CPU del container in esecuzione.  
+
+Si possono anche modificare contemporaneamente più parametri:
+```bash
+docker update --cpu-shares 512 -m 300M --memory-swap 300M containerID
+```
+aggiorna il peso relativo di CPU, il limite di memoria e il limite combinato di memoria + swap del container.
+
+Il resizing non è supportato su Windows.
+
+## Docker live migration
