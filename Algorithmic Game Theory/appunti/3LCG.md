@@ -136,3 +136,29 @@ Ricapitolando, possiamo riassumere i Lemmi appena dimostrati nel seguente modo:
 Inoltre i risultati appena visti dimostrano che **anche il LCG ammette sempre ($\forall \alpha$) almeno un NE in strategie pure**.
 
 ## PoS 
+> **Teorema**: nel Local Connection Game:
+> $$ \boxed{\begin{cases} PoS = 1 & \text{se } \alpha < 1 \\ PoS \le \frac{4}{3} & \text{se } 1 \le \alpha < 2 \\ PoS = 1 & \text{se } \alpha \ge 2 \end{cases}}$$
+>
+> **Dimostrazione**:
+>
+> Si utilizzano i due lemmi precedenti:
+> - $\alpha \le 1$ --> il grafo completo è sia socialmente ottimo che stabile --> PoS = 1
+> - $\alpha \ge 2$ --> la stella è sia socialmente ottima che stabile --> PoS = 1
+>
+> **Caso 3**: $1 \lt \alpha \lt 2$  
+> In questo caso il grafo completo $K_n$ è socialmente ottimo, ma la stella $T$ è la soluzione stabile.
+>
+> Non sappiamo se la stella sia il miglior NE, ma sappiamo che è un equilibrio --> possiamo usare il suo costo sociale per ottenere un upper bound sul PoS:
+> $$PoS = \frac{SC(T)}{SC(K_n)}$$
+> Sostituendo con le formule ricavate in precedenza:
+> $$PoS \le \frac{(\alpha - 2)(n-1) + 2n(n-1)}{\alpha \frac{n(n-1)}{2} + n(n-1)}$$
+> Questo rapporto è massimizzato per $\alpha \to 1$, quindi sostituendo $\alpha = 1$ otteniamo:
+> $$\begin{aligned}PoS &\le \frac{-(n-1) + 2n(n-1)}{\frac{n(n-1)}{2} + n(n-1)}\\
+&\le \frac{2n - 1}{\frac{3}{2}n} \\
+&\le \frac{4n - 2}{3n} \lt  \frac{4}{3} \end{aligned}$$
+>$\blacksquare$
+
+Abbiamo cioè dimostrato che, indipendentemente dal numero di giocatori e dal valore di $\alpha$, $PoS \le \frac{4}{3}$  
+(a differenza del GCG dove il PoS cresceva **logaritmicamente** con il numero di giocatori, qui abbiamo un bound costante!).
+
+## PoA
