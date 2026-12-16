@@ -75,3 +75,64 @@ Qui due grafi giocano un ruolo fondamentale: il **grafo completo** e la **stella
 
 Intuitivamente la clique minimizza le distanze tra nodi, mentre la stella il numero di archi garantendo comunque distanze molto piccole.
 
+> **Lemma**: se $\alpha \le 2$ allora la rete socialmente ottima è il grafo completo, mentre se $\alpha \ge 2$ allora la rete socialmente ottima è la stella.
+>
+> **Dimostrazione**:
+>
+> Consideriamo una rete arbitraria $G = (V, E)$ con $|E| = m$ archi.  
+> Vogliamo fornire un lower bound sul costo sociale --> il building cost è almeno $\alpha m$, mentre per quanto riguarda lo usage cost:
+> - esistono $2m$ coppie di nodi adiacenti (distanza 1)
+> - le rimanenti $n(n-1) - 2m$ coppie di nodi hanno distanza **almeno** 2
+>
+> Otteniamo così il seguente lower bound sul costo sociale:
+> $$\begin{aligned}SC(G) &\ge \alpha m + 2m + 2(n(n-1) - 2m) \\ &= (\alpha - 2)m + 2n(n-1) = LB(m) \end{aligned}$$
+> Ma questo LB coincide esattamente con il costo sociale della stella (quando $m = n-1$) e con quello della clique (quando $m = \frac{n(n-1)}{2}$).  
+> Ciò perché in entrambi i grafi **tutte le coppie di nodi non adiacenti hanno distanza 2** (nel grafo completo non ci sono coppie di nodi non adiacenti) --> non entra in gioco la maggiorazione del costo sociale sulle distanze più grandi.
+>
+> A questo punto vogliamo trovare il valore di $m$ che minimizza il lower bound $LB(m)$, e si distinguono due casi rispetto ad $\alpha$:
+> - se $\alpha \ge 2$ allora il coefficiente di $m$ (sarebbe $(\alpha -2)m$) è non negativo --> il numero di archi che minimizza il LB è il più piccolo possibile, cioè $m = n-1$ --> ma $LB(n-1)$ coincide con il costo sociale della stella, quindi la stella è ottima
+> - se $\alpha \le 2$ allora il coefficiente di $m$ è non positivo --> il numero di archi che minimizza il LB è il più grande possibile, cioè $m = \frac{n(n-1)}{2}$ (grafo completo) --> ma $LB\left(\frac{n(n-1)}{2}\right)$ coincide con il costo sociale della clique, quindi la clique è ottima
+>
+> $$OPT \ge \min_{m} LB(m) = LB(n-1) \text{ se } \alpha \ge 2$$
+> $$OPT \ge \min_{m} LB(m) = LB\left(\frac{n(n-1)}{2}\right) \text{ se } \alpha \le 2$$
+> $\blacksquare$
+
+Le formule del costo sociale di clique e stella saranno utili successivamente:
+- **Clique**:
+  $$SC(K_n) = \alpha \frac{n(n-1)}{2} + n(n-1)$$
+- **Stella**:
+  $$SC(T) = (\alpha - 2)(n-1) + 2n(n-1)$$
+
+### Stabilità della clique e della stella
+Abbiamo caratterizzato la soluzione ottima in funzione di $\alpha$, ma ora vogliamo capire quanto queste due reti rappresentano anche NE.
+
+> **Lemma**: se $\alpha < 1$ allora il grafo completo è stabile, mentre se $\alpha \ge 1$ allora qualsiasi stella è stabile.
+>
+> **Dimostrazione**:
+>
+> **Caso 1: $\alpha \le 1$ (grafo completo)**
+>
+> Consideriamo il grafo completo assegnando arbitrariamente il possesso degli archi ai giocatori, a patto che ogni arco sia acquistato da un solo giocatore.  
+> Allora un giocatore non può migliorare acquistando altri archi, perché sono già tutti presenti.
+>
+> Supponiamo allora che un giocatore $u$ decida di rimuovere $k$ archi da lui acquistati --> il suo building cost diminuisce di $\alpha k \le k$, ma la sua distanza dai $k$ nodi corrispondenti aumenta di almeno 1 per ciascun nodo (passa da 1 ad almeno 2) --> lo usage cost aumenta $\gt k$ --> nessun giocatore ha interesse a rimuovere archi, quindi il grafo completo è stabile per $\alpha \le 1$.
+>
+> **Caso 2: $\alpha \ge 1$ (stella)**
+>
+> Consideriamo il profilo di strategie dove il centro $c$ della stella paga per tutti e acquista tutti gli archi --> il centro non ha interesse a rimuovere archi, in quanto così facendo disconnetterebbe alcuni nodi ottenendo usage cost infinito.
+>
+> Consideriamo invece una foglia $v$ --> l'unica deviazione potenzialmente conveniente consiste nell'acquistare archi verso altre foglie --> se $v$ acquista $k$ archi:
+> - il building cost aumenta di $\alpha k \ge k$
+> - lo usage cost diminuisce di $k$, in quanto avvicinerebbe $k$ nodi alla distanza 1 invece che 2
+>
+> Ma quindi la deviazione non è conveniente, quindi la stella è stabile per $\alpha \ge 1$.
+>
+> $\blacksquare$
+
+Ricapitolando, possiamo riassumere i Lemmi appena dimostrati nel seguente modo:
+
+<img src="imgs/3_3.png" width="400">
+
+Inoltre i risultati appena visti dimostrano che **anche il LCG ammette sempre ($\forall \alpha$) almeno un NE in strategie pure**.
+
+## PoS 
