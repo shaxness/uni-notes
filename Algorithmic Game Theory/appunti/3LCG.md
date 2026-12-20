@@ -162,3 +162,98 @@ Abbiamo cioè dimostrato che, indipendentemente dal numero di giocatori e dal va
 (a differenza del GCG dove il PoS cresceva **logaritmicamente** con il numero di giocatori, qui abbiamo un bound costante!).
 
 ## PoA
+Per $\alpha \lt 1$, è evidente che il grafo completo è l'unica rete stabile: se due nodi fossero infatti adiacenti, allora uno dei due potrebbe acquistare l'arco che li collega, sostenendo un costo inferiore a 1 e diminuendo lo usage cost almeno di 1, pertanto:
+$$ \alpha \lt 1 \Rightarrow PoA = 1$$
+Per valori maggiori di $\alpha$ invece l'analisi è più complessa... prima di procedere ricordiamo due nozioni di teoria dei grafi:
+- Il **diametro** di un grafo $G$ è la massima distanza tra due suoi nodi:
+  $$diam(G) = \max_{u, v \in V} d_G(u, v)$$
+  in particolare il diametro di una stella è 2, mentre quello di un grafo completo è 1.
+- Un arco $e$ di un grafo connesso $G = (V, E)$ è detto **cut edge** (o **bridge**) se la rimozione di $e$ da $G$ produce un grafo disconnesso
+  
+  <img src="imgs/3_4.png" width="400">
+
+Una proprietà importante è che **un grafo con $n$ nodi possiede al più $n-1$ cut edges**: i cut edges infatti non possono appartenere a cicli, quindi il sottografo formato dai soli cut edges è un albero (che ha $n-1$ archi).
+
+> **Teorema**: nel Local Connection Game il PoA è al più:
+> $$\boxed{Poa = O(\sqrt\alpha)}$$
+> per $\alpha \ge 1$.
+
+Per dimostrare il risultato si usano due lemmi:  
+> **Lemma 1**: il diametro di una qualsiasi rete stabile è al più $2\sqrt\alpha$.
+
+> **Lemma 2**: il costo sociale di qualsiasi rete stabile con diametro $d$ è al più $O(d)$ volte il costo sociale ottimo
+
+Combinando i due lemmi otteniamo direttamente il Teorema: infatti poiché il PoA è il rapporto tra il costo sociale di una rete stabile nel caso peggiore e quello ottimo, allora saremo sicuri che qualsiasi rete stabile ha al più costo sociale pari a $O(d) = O(\sqrt\alpha)$ volte il costo sociale ottimo, quindi il PoA è al più $O(\sqrt\alpha)$.
+
+### Dimostrazione Lemma 1
+> **Lemma 1**: il diametro di una qualsiasi rete stabile è al più $2\sqrt\alpha$.
+>
+> **Dimostrazione**:
+>
+> Consideriamo una rete stabile $G$ e due nodi arbitrari $u, v$.  
+> Consideriamo un cammino minimo da $u$ a $v$ e sia $k$ tale che:
+> $$2k \le d_G(u,v) \le 2k + 1$$
+> Per semplicità, assumeremo che la distanza effettiva sia proprio $2k$ (il caso dispari è analogo).
+>
+> Analizziamo cosa accadrebbe se il giocatore $u$ acquistasse direttamente l'arco $(u, v)$:
+>
+> <img src="imgs/3_5.png" width="400">
+>
+> l'acquisto di un nuovo arco comporta un aumento del building cost pari ad $\alpha$.
+>
+> Tuttavia, le distanze tra $u$ e almeno $k$ nodi lungo il cammino diminuiscono!
+>
+> <img src="imgs/3_6.png" width="400">
+>
+> La diminuzione complessiva dello usage cost è quindi almeno di:
+> $$\begin{aligned}
+> (2k - 1) + (2k - 3) + ... + 1 \\ =  \sum_{i=1}^{k} (2i - 1) = k^2
+> \end{aligned}$$
+> (questa è la sommatoria notevole dei primi $k$ numeri dispari pari a $k^2$: per ricordarla basta fare un quadrato (1), aggiungere a dx, sx e sotto altri tre quadrati (3) e la somma è $2^2 = 4$ e così via...)
+>
+> Ma poiché la rete era stabile, l'acquisto dell'arco non poteva essere conveniente, deve cioè valere che:
+> $$\alpha \ge k^2 \Rightarrow k \le \sqrt\alpha$$
+> Ma ricordando che $d_G(u, v) \le 2k + 1$, otteniamo:
+> $$d_G(u, v) \le 2k + 1 \le 2\sqrt\alpha + 1$$
+> e poiché il ragionamento vale per ogni coppia di nodi, segue che:
+> $$\boxed{diam(G) \le 2\sqrt\alpha + 1}$$
+>
+> $\blacksquare$
+>
+ (l'idea della dimostrazione è sostanzialmente che in una rete stabile non possono esserci due nodi troppo lontani, altrimenti sarebbe conveniente per qualche gicoatore acquistare un nuovo arco per ridurre significativamente il proprio usage cost)
+
+### Dimostrazione Lemma 2
+> **Lemma 2**: il costo sociale di qualsiasi rete stabile con diametro $d$ è al più $O(d)$ volte il costo sociale ottimo.
+
+L'**idea della dimostrazione** è la seguente.  
+
+Si fornisce anzitutto un semplice lower bound sull'ottimo: qualsiasi rete connessa deve avere almeno $n-1$ archi e qualsiasi coppia di nodi distinti deve essere almeno a distanza 1, quindi:
+$$OPT \ge \alpha(n-1) + n(n-1)$$
+in particolare cioè $OPT \ge \alpha(n-1)$ e $OPT = \Omega(n^2)$.
+
+A questo punto suddividiamo gli archi in due categorie:
+- $E_{cut}$ == insieme dei cut edges della rete stabile
+- $E_{non-cut}$ == insieme dei rimanenti archi della rete stabile
+
+Potremo allora scrivere (usando la forma dello usage cost dal punto di vista del numero di archi):
+$$
+SC(G)=
+\underbrace{\sum_{u,v}d_G(u,v)}_{\text{usage cost}}
++
+\underbrace{\alpha|E_{cut}|}_{\text{cut edges}}
++
+\underbrace{\alpha|E_{non-cut}|}_{\text{non-cut edges}}
+$$
+dove i primi due termini sono facilmente limitabili:
+$$\sum_{u,v}d_G(u,v) \le d n (n-1) \le d \cdot OPT$$
+$$\alpha|E_{cut}| \le \alpha(n-1) \le OPT$$
+La parte più difficile è fornire un upper bound sul numero di non-cut edges, per farlo usiamo due proposizioni.
+
+> **Proposizione 1**: sia $G$ una rete con diametro $d$ e sia $e = (u, v)$ un arco non cut edge di $G$.  
+> Allora nel grafo $G - e$, la distanza di un qualsiasi nodo $w$ da $u$ aumenta al più di $2d$
+>
+> Formalmente:
+> $$d_{G-e}(u, w) \le d_{G}(u, w) + 2d$$
+>
+> **Dimostrazione**:
+> 
