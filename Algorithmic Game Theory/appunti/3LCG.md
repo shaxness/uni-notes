@@ -256,4 +256,204 @@ La parte più difficile è fornire un upper bound sul numero di non-cut edges, p
 > $$d_{G-e}(u, w) \le d_{G}(u, w) + 2d$$
 >
 > **Dimostrazione**:
+> Consideriamo un albero BFS di $G$ radicato in $u$ contenente l'arco $e = (u, v)$ --> l'albero contiene tutti i cammini minimi da $u$ a tutti gli altri nodi.
+>
+> L'albero è diviso così in due sottoalberi: uno radicato in $u$ e uno radicato in $v$.
+>
+> Poiché $e$ non è cut edge di $G$ --> deve esistere necessariamente un altro arco $(x,y)$ che attraversa il taglio indotto dalla rimozione di $e$ dall'albero (se $e$ non è cut edge --> fa parte di un ciclo..)
+>
+> <img src="imgs/3_7.png" width="400">
+>
+> Se $w$ appartiene al sottoalbero radicato in $u$, allora la distanza da $u$ non aumenta (il suo cammino nel BFS non viene interrotto)
+>
+> Consideriamo quindi un nodo $w$ che invece appartiene al sottoalbero radicato in $v$ --> possiamo costruire un cammino alternativo da $u$ a $w$ come segue:
+> $$u \leadsto x \to y \leadsto v \leadsto w$$
+> Ma la lunghezza di questo cammino è:
+> $$
+> \begin{aligned}
+> d_{G-e}(u,w)
+&\leq d_G(u,x)+1\\
+&\quad+d_G(y,v)+d_G(v,w)
+\end{aligned}
+> $$
+> Ma $d_G(u,x) \le d$ e $d_G(y,v) \le d$ (**dove $d$ è il vecchio diametro del grafo, prima della rimozione di $e$**).  
+> Inoltre, poiché il cammino da $u$ a $w$ passa per $(u,v)$ nel BFS --> $d_G(v, w) = d_G(u, w) - 1$ --> sostituendo:
+> $$
+> \begin{aligned}
+d_{G-e}(u,w)
+&\leq d+1+d+d_G(u,w)-1\\
+&=d_G(u,w)+2d
+\end{aligned}
+> $$
+>
+> $\blacksquare$
+
+> **Proposizione 2**: Sia $G$ una rete stabile e sia $F$ l'insieme di non-cut edges acquistati da un generico giocatore $u$. Allora:
+> $$|F| \le \frac{2d(n-1)}{\alpha}$$
+>
+> **Dimostrazione**:
+> Indichiamo con $k = |F|$ il numero di non-cut edges acquistati da $u$.
+>
+> Consideriamo un BFS tree radicato in $u$ contenente tutti questi archi:
+> $$(u, v_1), (u, v_2), ..., (u, v_k)$$
+> ed indichiamo con $n_i$ il numero di nodi appartenenti al sottoalbero radicato in $v_i$.
+>
+> <img src="imgs/3_8.png" width="400">
+>
+> Supponiamo allora che $u$ decida di rimuovere un arco $(u, v_i)$ --> poiché si tratta di un non-cut edge, il grafo resta connesso.
+>
+> Ma quindi il giocatore risparmia $\alpha$ sul building cost e può potenzialmente aumentare la propria distanza solamente dagli $n_i$ nodi del sottoalbero corrispondente.
+>
+> Ma per la proposizione 1, sappiamo che ogni distanza aumenta al più di $2d$ --> lo usage cost aumenta complessivamente al più di $2d n_i$.
+>
+> Poiché però $G$ era stabile, la rimozione non poteva essere conveniente, quindi deve valere:
+> $$alpha \le 2d n_i$$
+> e questo è vero per ogni arco in $F$.  
+> Sommando le disuguaglianze per tutti gli $k$ archi acquistati da $u$ otteniamo:
+> $$\alpha k \le 2d \sum_{i=1}^{k} n_i \le 2d(n-1)$$
+> dove l'ultima disuguaglianza vale perché i sottoalberi sono tutti disgiunti.  
+> Otteniamo così il risultato:
+> $$ |F| = k \le \frac{2d(n-1)}{\alpha}$$
+>
+> $\blacksquare$
+
+(l'idea della dimostrazione della Proposizione 2 è che un giocatore non può acquistare troppi archi non-cut, in quanto altrimenti potrebbe risparmiare eliminandone alcuni senza aumentare troppo le proprie distanze dagli altri nodi)
+
+### Conclusione sul Lemma 2 e PoA
+Ricordiamo che 
+$$OPT \ge \alpha(n-1) + n(n-1)$$
+e che
+$$SC(G) = \sum_{u,v}d_G(u,v) + \alpha|E_{cut}| + \alpha|E_{non-cut}|$$
+**Bound sullo usage cost**;  poiché il diametro è $d$:
+$$\sum_{u,v}d_G(u,v) \le d n (n-1) \le d \cdot OPT$$
+**Bound sul building cost**; sappiamo che $|E_{cut}| \le n-1$ e che per la Proposizione 2 ciascuno degli $n$ giocatori acquista al più $\frac{2d(n-1)}{\alpha}$ non-cut edges, quindi:
+$$|E_{non-cut}| \le n \frac{2d(n-1)}{\alpha}$$
+e quindi sostituendo:
+$$
+\begin{aligned}
+\alpha|E|
+&\leq\alpha(n-1)+2dn(n-1)\\
+&\leq2d\big(\alpha(n-1)+n(n-1)\big)\\
+&\leq2d\cdot OPT
+\end{aligned}
+$$
+Combinando i bound sullo usage cost e sul building cost otteniamo:
+$$SC(G) \le d \cdot OPT + 2d \cdot OPT = 3d \cdot OPT$$
+Per cui
+$$\frac{SC(G)}{OPT} \le 3d = O(d)$$
+dimostrando così il Lemma 2.
+
+---
+
+Dal Lemma 1 sappiamo che qualsiasi rete stabile ah diametro $d \le 2\sqrt\alpha + 1$, mentre dal Lemma 2 che $\frac{SC(G)}{OPT} \le O(d)$, quindi combinando i due risultati otteniamo:
+$$
+\begin{aligned}
+\frac{SC(G)}{OPT}
+&\leq3(2\sqrt{\alpha}+1)\\
+&=6\sqrt{\alpha}+3\\
+&=O(\sqrt{\alpha})
+\end{aligned}
+$$
+per $\alpha \ge 1$.
+
+Dato che il risultato vale per qualsiasi rete stabile, vale anche per il peggior NE, ergo
+$$\boxed{PoA = O(\sqrt\alpha)}$$
+Questo è un upper bound del PoA, non di un risultato tight come quello che avevamo ottenuto per il Global Connection Game.
+
+<img src="imgs/3_9.png" width="400">
+
+## Computational complexity
+Concludiamo analizzando la complessità computazionale del calcolo di una best response.
+
+Nel GCG avevamo visto che fissate le strategie degli altri giocatori, un giocatore poteva calcolare la propria best response in tempo polinomiale tramite risoluzione di un problema di shortest path.
+
+Nel LCG ciò non è più vero, come si vede dal seguente teorema:
+> **Teorema**: Fissate le strategie di tutti gli altri giocatori, calcolare la best response di un giocatore nel Local Connection Game è NP-hard
+
+La dimostrazione avviene mediante una riduzione da un problema NP-hard noto, il **Minimum Dominating Set**.
+
+Dato un grafo non diretto $G = (V, E)$, un sottinsieme di nodi $U \subseteq V$ è un **dominating set** se ogni nodo che non appartiene a $U$ è adiacente ad almeno un nodo in $U$. Formalmente:
+$$\forall v \in V \setminus U, \quad \exists u \in U : (u, v) \in E$$
+
+<img src="imgs/3_10.png" width="400">
+
+Il **Minimum Dominating Set Problem** consiste nel trovare un dominating set di cardinalità minima, ed è come detto un problema NP-hard (mentre la sua variante decisionale, dove si deve decidere se esiste un dominating set di cardinalità al più $k$, è NP-completa).
+
+> **Dimostrazione del Teorema**:
+>
+> Partiamo da un'istanza del DS problem, costituita da un grafo $G = (V, E)$ con $n$ nodi.  
+> Allora costruiamo un'istanza del LCG come segue:
+> - Il grafo $G$ è la rete già costruita dagli altri $n$ giocatori ($G(S_{-i})$)
+> - aggiungiamo un nuovo giocatore $i$ (rappresentato dal nodo $x$) inizialmente isolato
+> - fissiamo il parametro $1 \lt \alpha \lt 2$
+>
+> Allora il giocatore $i$ deve decidere quali archi acquistare per minimizzare il proprio costo:
+>
+> <img src="imgs/3_11.png" width="400">
+>
+> Vogliamo dimostrare l'equivalenza:
+> $$
+\boxed{
+\begin{gathered}
+\exists\text{ DS di cardinalità }\leq k\\
+\Updownarrow\\
+\exists\text{ strategia }S_i
+\text{ tale che}\\
+cost_i(S)\leq\alpha k+2n-k
+\end{gathered}
+}
+> $$
+> (il senso del costo è che $i$ si collega ai nodi del dominating set --> building cost = $\alpha k$, mentre lo usage cost è al più $2n-k$ perché $i$ si collega a tutti i nodi del dominating set e quindi ha distanza 1 da essi e distanza al più 2 da lui)
 > 
+> 
+> **Prima implicazione** ($\Rightarrow$)
+>
+> Supponiamo esista un dominating set $U$ di cardinalità $k$ --> il giocatore $i$ può acquistare un arco verso ciascun nodo di $U$, otteniamo esattamente il costo complessivo desiderato:
+> $$cost_i(S) = \alpha k + 2n - k$$
+> perché $i$ ha distanza 1 da tutti i nodi di $U$ e distanza al più 2 da tutti gli altri nodi per definizione di dominating set.
+>
+> <img src="imgs/3_12.png" width="400">
+>
+> **Seconda implicazione** ($\Leftarrow$)
+>
+> Supponiamo esista una strategia $S_i$ tale che 
+> $$cost_i(S) \leq \alpha k + 2n - k$$
+> Modifichiamo la strategia come segue: finché esiste un nodo $v$ a distanza almeno 3 da $x$, acquistiamo l'arco $(x, v)$ --> l'operazione:
+> - aumenta il building cost di $\alpha$
+> - ma diminuisce lo usage cost almeno di 2, dato ce la distanza da $v$ passa da almeno 3 a 1
+>
+> Avendo fissato $\alpha \lt 2$, questa operazione diminuisce sempre il costo individuale.
+>
+> Al termine del procedimento tutti i nodi si trovano a distanza 1 o 2 da $x$ --> definiamo:
+> $$U = \{v \in V : d(x, v) = 1\}$$
+> Allora $U$ deve essere un DS del grafo originale, dato che ogni nodo non in $U$ è raggiungibile da $x$ in due passi passando attraverso un nodo di $U$.
+>
+> Il costo della strategia modificata è:
+> $$\alpha |U| + 2n - |U| \le \alpha k + 2n - k \le (\alpha - 1)k$$
+> e dato che $\alpha \gt 1$:
+> $$|U| \le k$$
+> abbiamo cioè trovato un dominating set di cardinalità al più $k$.
+>
+> $\blacksquare$
+
+Abbiamo così dimostrato che risolvere il problema della best response permetterebbe di risolvere il Dominating Set Problem, e poiché la riduzione è polinomiale, il problema della best response è NP-hard.
+
+A differenza del GCG quindi anche il calcolo della miglior strategia di un singolo giocatore è computazionalmente difficile.
+
+---
+
+**PoA: state of the art**
+
+Qui piccola digressione sui risultati più recenti sul PoA del LCG.
+
+Noi abbiamo dimostrato il risultato originale del 2003, per cui $PoA = O(\sqrt\alpha)$.  
+Successivamente sono stati dimostrati upper bound imigliori, a seconda del valore del parametro $\alpha$:
+
+<img src="imgs/3_13.png" width="400">
+
+Per valori di $\alpha$ piccoli ($\alpha = O(n^{1-\delta})$) il PoA è $O(1)$.  
+Anche per valori grandi ($\alpha \ge (1+\varepsilon)n$) il PoA è $O(1)$.
+
+Per il valori intermedi invece il bound è ad oggi 2026 **subpolinomiale**, i.e. $2^{O(\sqrt{\log n})} = O(n^\varepsilon)$ per ogni $\varepsilon > 0$ (i.e. cresce più lentamente di qualsiasi polinomio, ma non garantisce ancora garanzia di bound costante).
+
+La domanda aperta ad oggi è quindi **se il PoA del LCG sia costante per ogni valore di $\alpha$ oppure no**.
