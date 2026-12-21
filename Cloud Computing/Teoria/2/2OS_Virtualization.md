@@ -920,4 +920,142 @@ aggiorna il peso relativo di CPU, il limite di memoria e il limite combinato di 
 
 Il resizing non è supportato su Windows.
 
+---
+
+**Altri esempi pratici**
+
+Riprendiamo l'esempio dell'applicazione di Node.js, ricordiamo la distinzione fondamentale tra:
+- **esporre una porta** == dichiarare tramite `EXPOSE` nel Dockerfile la porta usata dall'applicazione
+- **pubblicare una porta**: rendere accessibile la porta del container mediante una porta dell'host, si usa l'opzione `-p` di `docker run`
+
+Una volta avviato il container, si può accedere al suo interno tramite `docker exec -it containerID /bin/sh`.  
+In questo caso si usa `sh` invece che `bash` perché l'immagine di base usa Alpine Linux, che essendo distro minimale non contiene bash.
+
+La shell viene aperta nella working directory definita nel Dockerfile (in questo caso `/app`).  
+Si può anche eseguire un singolo comando nel container senza aprire una shell interattiva:
+```bash
+docker exec containerID ls -la
+```
+Si ricorda inoltre che un container può esser identificato tramite ID oppure il suo nome, che se non è specificato in fase di creazione (`docker run`) viene generato automaticamente da Docker.
+
+**Esempio pratico di Multistage build**: si mostra concretamente il vantaggio delle **multistage builds**, confrontando due immagini che permettono di eseguire la stessa applicazione scritta in Go.
+
+**Single stage build**: si usa un'unica immagine nella quale
+1. si copia il codice sorgente
+2. si installano le dipendenze necessarie 
+3. si compila il codice
+4. si esegue l'applicazione
+
+In questo modo l'immagine finale contiene anche il codice sorgente, il compilatore e gli strumenti necessari in fase di build ma non più utili durante l'esecuzione.
+
+**Multistage build**: si usano due stage
+- **Build stage** che contine quanto di necessario per compilare l'applicazione e ottenere l'eseguibile
+- **Production stage** che parte da un'immagine minimale, tipo Alpine, e copia dal primo stage solo l'eseguibile necessario
+
+Il risultato dal punto di vista dell'esecuzione dell'applicazione è lo stesso ma l'immagine finale ottenuta tramite multistage build è significativamente più leggera.  
+
+<img src="imgs/2_26.png" alt="Docker Multistage Build Hands-on" width="400"/>
+
+---
+
+Altro esempio: persistenza dei dati con SQLite, un DB embedded che memorizza i dati in un file `/etc/todos/todo.db`.
+
+Se il file è memorizzato nel writable layer del container --> rimuovendo il container si perdono i dati.
+
+Per rendere persistente lo stato dell'applicazione si può quindi usare un volume, il Dockerfile modificato è il seguente:
+```Dockerfile
+FROM node:24-alpine
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN yarn install --production
+COPY . .
+
+ENV SQLITE_DB_LOCATION=/etc/todos/todo.db
+RUN mkdir -p /etc/todos
+VOLUME ["/etc/todos"]
+
+EXPOSE 3000
+CMD ["node", "src/index.js"]
+```
+per cui si specifica la posizione tramite una variabile d'ambiente, si crea la dir `/etc/todos` e si dichiara come mount point del volume.
+
 ## Docker live migration
+Analogamente a quanto visto per le VM, anche i container possono esser migrati da un host sorgente a uno destinazione.  
+L'obiettivo della **live migration** è trasferire un container in esecuzione preservandone però lo stato e minimizzando il downtime dell'applicazione.
+
+Lo stato a runtime di un container è costituito da elementi come *albero dei processi*, *CPU state*, *memoria*, *file aperti e socket usate dai processi*, **contesto di isolamento per namespaces e cgroups**...  
+Per questo non è sufficiente trasferire l'immagine Docker.
+
+Come nel caso delle VM, la migrazione presenta tre operazioni fondamentali:
+1. **Checkpoint** == salvataggio dello stato del container sull'host sorgente
+2. **Transfer** == trasferimento dello stato verso l'host di destinazione
+3. **Restore** == ripristino dello stato e ripresa dell'esecuzione del container sull'host di destinazione
+
+L'approccio più semplice prevede di congelare (*freeze*) l'applicazione durante l'intero processo di trasferimento, ma ciò comporta un downtime significativo.
+
+Per ridurlo si possono usare due degli approcci già visti per le VM:
+- **Pre-copy** == si trasferisce gran parte dello stato prima di sospendere definitivamente l'esecuzione del container
+- **Post-copy** == si riprende l'esecuzione sull'host prima che tutta la memoria sia stata trasferita
+
+Oltre allo stato a runtime, bisogna rendere disponibili altri tre elementi importanti all'host di destinazione:
+1. l'**immagine** da cui è stato istanziato il container, le soluzioni per renderla disponibile possono essere
+    - fare nuovamente il pull dell'immagine dal registry
+    - trasferire direttamente l'immagine
+    - usare uno storage condiviso che la renda accessibile a entrambi gli host
+2. i **volumi**: se questi si trovano su uno **shared storage** non è necessario trasferirli, se invece si trovano sullo storage locale dell'host sorgente devono essere copiati sull'host di destinazione
+3. **network**: è necessario gestire la configurazione di rete del container migrato, cercando di preservare **lo stesso IP** e le **connessioni di rete già stabilite, quando possibile**.
+
+---
+
+A differenza delle live migration delle VM i container engine visti finora non supportano un meccanismo completo e automatico di live migration.  
+
+Esiste tuttavia uno strumento Linux chiamato **CRIU (Checkpoint/Restore In Userspace)** che permette di congelare un process tree, salvarne lo stato e ripristinarlo successivamente anche su un altro host compatibile.  
+Quindi CRIU nato come strumento di checkpoint/restore di processi Linux in generale --> può essere usato anche per implementare la live migration dei container.
+
+CRIU è usato da runc, Podman e LXC, ed è anche supportato da Docker anche se ancora solo sperimentalmente.  
+
+Con CRIU il **checkpoint** significa congelare il container dell'host sorgente, salvando lo stato in alcuni file, mentre i **transfer e restore** consistono nel trasferire questi file a destinazione per poi ripristinare il container.
+
+CRIU supporta principalmente approccio pre-copy e, per ridurre il downtime, mette a disposizione:
+- *pre-dump*: permette di trasferire anticipatamente le pagine di memoria mentre l'applicazione è ancora in esecuzione
+- page server per facilitare il trasferimento delle pagine di memoria
+- *final dump*: si congela il container definitivamente e viene salvato lo stato rimanente
+
+## Multi-architecture images
+Una caratteristica dei container è la **dipendenza dall'architettura host**: a differenza infatti delle VM dove l'hardware era virtualizzato, qui il container condivide il kerner dell'host e usa direttamente la sua CPU.
+
+Un'immagine costruita per una certa piattaforma non è detto che quindi sia eseguibile su un'altra senza opportuni meccanismi di adattamento/emulazione (es. `linux/amd64` vs `linux/arm64`).
+
+Una **multi-platform image** è identificata da un unico tag che punta a un indice di immagini, detto **image index** (aka *manifest list*) contenente un'immagine per ciascuna piattaforma supportata.
+
+<img src="imgs/2_27.png" alt="Docker Multi-arch Images" width="400"/>
+
+Al pull dell'immagine, Docker seleziona automaticamente e scarica solo la variante corrispondente all'architettura dell'host.
+
+Per costruire immagini multipiattaforma si usa `docker buildx`, uno strumento di build più avanzato.
+
+## Container security
+L'uso dei container introduce diverse possibili superfici di attacco, anche per via del fatto che i container condividono il kernel del SO host. Gli attacchi possono avvenire:
+- da un'app verso il container in cui è eseguita
+- da un container verso l'host
+- da un container verso un altro container (sullo stesso host o su host diversi)
+- dall'host al container
+
+<img src="imgs/2_28.png" alt="Docker Security" width="400"/>
+
+Tra le origini degli attacchi: *codice applicativo vulnerabile o vulnerabilità nelle librerie/dipendenze usate dall'app*; *l'uso di immagini malevole o vulnerabili*; *vulnerabilità nel container runtime o nel kernel condiviso*, *misconfiguration* (quindi configurazione sbagliata dell'ambiente di esecuzione, come container con privilegi eccessivi, esposizione non sicura delle API del daemon Docker, assegnazione di risorse non necessarie..)
+
+Tre principali tipi di attacco:
+1. **Privilege escalation** per cui l'attaccante cerca di acquisire privilegi maggiori nel container (come quelli di root)
+2. **Container escape** oer cui l'attaccante cerca di superare i meccanismi di isolamento del container per accedere all'host (sfrutta ad es. vulnerabilità del runtime, del kernel o configurazioni errate)
+3. **Movimento laterale** per cui l'attaccante cerca di spostarsi verso altri container (es. tramite host compromesso o una rete condivisa)
+
+---
+
+**Alcuni strumenti utili per il progetto** (non studiarli per l'esame):
+
+<img src="imgs/2_29.png" alt="Docker Security Tools" width="400"/>
+
+Si evidenzia soprattutto cAdvisor per monitorare l'uso della CPU, memoria e altre risorse.
+
