@@ -417,7 +417,7 @@ Un modulo Wasm può infatti accedere solo:
 - alle funzionalità che l'host gli mette esplicitamente a disposizione
 
 Il modulo non può quindi invocare direttamente le system call del SO host.  
-Per interagire col sistema host può usare **WASI (WebAssembly System Interface)**, un insieme di API standard. Ciò permette di limitare le operazioni che il codice eseguito nella sandbox può effettuare sull'host.
+Per interagire col sistema host può usare **WASI (WebAssembly System Interface)**, un insieme di API standard *capability-based* (i.e. accesso limitato alle risorse). Ciò permette di limitare le operazioni che il codice eseguito nella sandbox può effettuare sull'host.
 
 ### Stack-based VM
 WebAssembly usa un modello computazionale basato su una **stack machine** (esattamente come la JVM di Java).
@@ -449,3 +449,26 @@ Il codice compilato può essere rappresentato in due formati:
 Esempi di runtime Wasm sono **Wasmtime**, **WasmEdge** e **Wasmer**.
 
 Il WebAssembly è di interesse crescente soprattutto in ambito di **Edge Computing** grazie alla sua leggerezza, sicurezza e portabilità tra dispositivi eterogenei.
+
+## New trend: Sandboxing AI agents
+Una recente esigenza in ambito di virtualizzazione leggera riguarda la creazione di ambienti sicuri (*sandbox*) per gli agenti AI.
+
+Gli agenti AI possono eseguire codice generato da un LLM che deve essere considerato codice arbitrario e potenzialmente inaffidabile.  
+L'esecuzione di tale codice in un container tradizionale presenta forti rischi: i container condividono il kernel del SO host --> un'eventuale vulnerabilità del kernel o del container runtime potrebbe consentire un **container escape** 
+
+Si introduce quindi l'esigenza di avere **meccanismi di isolamento più forti dei container tradizionali** senza però introdurre tutto l'overhead di una VM completa.
+
+Tre principali soluzioni:
+- **MicroVMs**: si usa una MicroVM per ciascun agente AI, dotata di un proprio kernel guest ed eseguita su un hypervisor (es. Firecracker o Docker Sandboxes)
+- **Warm sandboxes**: il codice è eseguito in una sandbox WebAssemply, senza accesso diretto al SO sottostante.  
+  L'accesso alle risorse dell'host è mediato dalle API *capability-based* di WASI --> il codice può usare solo le funzionalità esplicitamente concesse dall'host
+- **User-space kernels**: si introduce un kernel eseguito in user-space, che funge da intermediario tra applicazione containerizzata e kernel dell'host
+
+Un esempio di quest'ultimo approccio è **gVisor**, che fornisce un kernel in user-space scritto in Go.
+
+Mentre in un container tradizionale le system call consentite sono gestite direttamente dal kernel dell'host, gVisor introduce un ulteriore lvl di indirezione per cui intercetta le system call dei processi containerizzati e ne implementa il comportamento interagendo con il kernel dell'host tramite *un insieme più ristretto di chiamate* --> **si riduce l'esposizione del kernel dell'host alle applicazioni containerizzate**.
+
+Chiaramente però l'introduzione di questo livello di indirezzione comporta *maggiore latenza delle system call*, *rallentamento delle operazioni di I/O* e *compatibilità limitata con Linux*
+
+Nello scenario del sandboxing di agenti AI si individua quindi un **trade-off** tra **isolamento, startup time, overhead e compatibilità**.  
+Si osserva in questo senso un ritorno predominante verso le MicroVMs basate su hypervisor, che danno maggiore isolamento rispetto ai container mantenendo comunque overhead contenuto.

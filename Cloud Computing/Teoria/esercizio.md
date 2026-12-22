@@ -38,3 +38,9 @@ Il materiale da consegnare è:
 Da consegnare tramite email con oggetto: "SDCC consegna esercizio 1"
 
 Consegna entro il 13 gennaio, 1 punto sul voto complessivo che si ottiene se si risponde correttamente a una domanda della prof durante la discussione del progetto.
+
+Per la domanda serve a verificare che si abbia compreso l'esercizio consegnato, e se si ha studiato e compreso l'esercizio non sarà difficile rispondere.
+
+---
+
+Per questo esercizio va bene eseguire tutti i nodi sullo stesso host, ma per il progetto con scenari davvero distribuiti (es. Edge Computing) sarà importante simulare anche le latenze di rete --> a questo scopo si suggerisce il comando Linux `tc` che permette di introdurre latenze e limitare la banda tra due interfacce di rete.
