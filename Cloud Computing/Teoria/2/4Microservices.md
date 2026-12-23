@@ -286,7 +286,37 @@ Tra i **contro** invece:
 - **Maggiore complessità nel garantire la consegna affidabile dei messaggi**
 
 ### API Gateway Pattern
-L'API Gateway rapprsenta un unico punto di accesso per i client di un'applicazione a microservizi tramite il quale le richieste sono indirizzate ai servizi appropriati.  
+Ci si chiede come permettere ai client di un'applicazione a microservizi di accedere ai singoli servizi che la compongono.
+
+Si introduce un **API Gateway**, i.e. un singolo punto di accesso (*single entry point*) per tutti i client dell'applicazione.  
+L'API Gateway riceve le richieste dei client e le instrada ai microservizi appropriati.
+
+<img src="imgs/4_18.png" alt="API Gateway" width="400"/>
+
+Le principali responsabilità dell'API Gateway sono:
+- **Routing** delle richieste ai microservizi appropriati
+- **API Composition**: invocazione di molteplici microservizi e aggregazione delle relative risposte
+- **Protocol Translation**: traduzione tra protocolli diversi, ad es. da REST/HTTP a gRPC o viceversa
+- **Cross-cutting concerns**: gestisce funzionalità comuni a diversi microservizi come autenticazione, autorizzazione, caching, Rate Limiting... 
+
+Con questo pattern le funzionalità comuni possono essere gestite dall'API Gateway invece che essere implementate separatamente da ogni microservizio.
+
+Il **Rate Limiting** rappresenta il limitare il tasso delle richieste che possono essere effettuate in un certo periodo di tempo.  
+Un meccanismo possibile è il **Token Bucket**: per ogni client si genera un token a una certa frequenza, e per effettuare una richiesta bisogna disporre di un token. Se non ci sono token disponibili --> la richiesta può esser ritardata oppure rifiutata in base all'implementazione.  
+
+es. generando un token al secondo si può imporre un tasso medio di una richiesta al secondo, consentendo eventualmente brevi picchi grazie ai token accumulati (un progetto di anni scorsi consisteva nell'implementazione distribuita di questo meccanismo in modo da evitare che l'API Gateway diventasse un collo di bottiglia).
+
+**Vantaggi**: **simpler clients** (interagiscono con un'unica entità), **si riduce il numero di interazioni tra client e applicazione**, **internal changes are hidden from clients**.
+
+Gli **svantaggi** sono invece il fatto che ci sia un **extra hop** (l'API Gateway è un intermediario), possibile **bottleneck** e **SPOF** (il suo fallimento può compromettere l'accessibilità all'applicazione).
+
+---
+
+Per mitigare gli svantaggi dell'API Gateway è possibile **replicarlo** e introdurre un LB che distribuisca le richieste tra le diverse istanze --> si mantiene un unico punto di accesso a livello **logico**.  
+
+Se il Gateway mantiene info relative alla sessione dell'utente, una soluzione è usare le **sticky sessions**, instradando le richieste dello stesso client alla stessa replica.
+
+Esempi di tecnologie per implementare un API Gateway sono Kong, NGINX, Traefik, AWS API Gateway.
 
 ### Reliability Pattern: Circuit Breaker
 In un'applicazione a microservizi, il fallimento di un servizio può propagarsi agli altri servizi che dipendono da esso, causando così un **cascading failure**.  
@@ -367,3 +397,169 @@ Il pattern Database per Service chiaramente non richiede per forza un DB server 
 - **Private tables per service** dove i servizi usano lo stesso DB, ma ognuno ha proprie tabelle private
 - **Schema per service** dove ogni servizio dispone di un proprio schema all'interno dello stesso sistema di DB
 - **Database server per service** dove ogni servizio ha un proprio DB server
+
+### Saga Pattern
+Nelle architetture a microservizi che adottano il pattern **Database per Service** ogni microservizio gestisce privatamente i propri dati. Tuttavia, una singola operazione dell'applicazione può coinvolgere più microservizi e richiedere l'aggiornamento di DB diversi.
+
+Es. Applicazione di e-commerce fatta di tre microservizi: *Order Service*, *Payment Service* e *Stock Service* --> l'acquisto di un prodotto richiede l'aggiornamento dei DB di tutti e tre i servizi.
+
+Il problema è quindi **garantire la consistenza dei dati tra i diversi servizi**, evitando che alcune operazioni vengano completate mentre altre falliscono lasciando il sistema in stato inconsistente (es. non vogliamo che un utente venga addebitato che per un prodotto non presente in magazzino).
+
+#### Two-Phase Commit (2PC)
+Una soluzione tradizionale per gestire le transazioni distribuite è il protocollo **Two-Phase Commit (2PC)**: l'obiettivo è far sì che tutti i nodi coinvolti effettuino commit della transazione o ne effettuino il rollback.
+
+Questo protocollo segue un approccio decentralizzato dove un coordinatore gestisce i partecipanti seguendo due fasi:
+1. **Voting Phase**: il coordinatore chiede se i partecipanti sono in grado di effettuare il commit della tx, e racoglie le loro risposte
+2. **Decision Phase**: se tutti i partecipanti votano a favore del commit --> il coordinatore comunica la decisione di commit altrimenti abort.
+
+Il protocollo ha due problematiche principali:
+- **Blocking protocol**: in certe situazioni di fallimento, alcuni partecipanti potrebbero rimanere bloccati in attesa di conoscere la decisione finale del coordinatore
+- **Communication overhead**: serve un numeroso scambio di msg per ogni tx distribuita
+
+Il Saga Pattern propone un approccio alternativo che evita il ricorso al Two-Phase Commit.
+
+#### Saga Pattern
+Una **Saga** è una sequenza di tx locali, ciascuna eseguita da un microservizio sul proprio DB privato.  
+
+Ogni tx locale *aggiorna il DB del microservizio* e *pubblica un msg/evento che permette di innescare la tx successiva nella saga*.  
+Se tutte le tx locali vengono compeltate con successo --> anche la Saga termina con successo.
+
+Se invece una singola tx locale fallisce --> vengono eseguite delle **compensating transactions**, i.e. transazioni compensative che annullano gli effetti delle tx locali già completate nella Saga.  
+Si ottiene così un meccanismo di **rollback a livello applicativo**.
+
+<img src="imgs/4_14.png" alt="Saga Pattern" width="400"/>
+
+Importante osservare che le tx compensative sono delle nuove transazioni --> non annullano direttamente un commit già effettuato dal DB, ma eseguono operazioni che ne compensano gli effetti.
+
+La Saga quindi mira a ottenere il principio di *atomicity* (o tutto o niente) dal punto di vista dell'applicazione, ma non garantisce tutte le ACID a livello globale (in particolare, possono esserci stati intermedi visibili tra una tx e l'altra...)
+
+---
+
+Esistono due modalità di coordinamento di una Saga.
+
+**Choreography**: l'approccio decentralizzato dove ogni microservizio pubblica eventi che innesscano l'esecuzione di tx locali negli altri microservizi --> non esiste unità centrale responsabile del coordinamento.
+
+<img src="imgs/4_15.png" alt="Saga Choreography" width="400"/>
+
+**Orchestration**: approccio centralizzato dove viene introdotto un **Saga Orchestrator** che è responsabile di coordinare l'esecuzione delle tx locali nei diversi microservizi.
+
+L'orchestratore comunica a ciascun microservizio quale operazione eseguire, riceve l'esito e stabilisce come proseguire (eventualmente avviano le tx compensative in caso di fallimento).
+
+<img src="imgs/4_16.png" alt="Saga Orchestration" width="400"/>
+
+Si approfondisce per motivi di tempo solo l'Orchestration-based Saga.
+
+#### Event Sourcing Pattern
+Nell'implementazione della Saga basata sull'orchestrazioen si usa anche il pattern **Event Sourcing**.  
+
+Sappiamo infatti che ogni microservizio che partecipa alla Saga deve aggiornare il proprio DB privato e pubblicare un evento che comunichi all'orchestratore l'operazione eseguita.  
+Tutte queste attività devono essere gestite in modo da evitare inconsistenze in presenza di fallimenti.
+
+Supponiamo ad esempio che il microservizio aggiorni correttamente il proprio DB, ma subisca un guasto prima di comunicare l'avvenuto aggiornamento all'orchestratore --> l'orchestratore potrebbe non essere a conoscenza dell'operazione effettuata...
+
+La soluzione al problema è l'Event Sourcing: consiste nel rendere persistente una sequenza di **domain events** (i.e. eventi che rappresentano i cambiamenti di stato dei dati). Tutti questi eventi sono memorizzati in un **Event Store**, un DB **append-only**.
+
+Quindi i nuovi eventi sono aggiunti in coda, quelli vecchi non possono esser modificati/cancellati e **lo stato del servizio può essere ricostruito tramite il replay degli eventi**.  
+Questo approccio è del tutto simile al **Write-Ahead Logging** visto nella prima parte del corso.
+
+#### Esempio di Orchestration-based Saga con pattern Event Sourcing
+Qui si usa il pacco di slide *Microservice_SAGAexapmple*.  
+
+L'architettura è composta da:
+- *Order Service*
+- *Payment Service*
+- *Stock Service*
+- *Saga Orchestrator*
+- *Saga Orchestrator Log*: mantiene traccia delle operazioni coordinate dall'orchestratore
+- *Event Store*: memorizza gli eventi relativi ai cambiamenti di stato dei singoli microservizi
+
+<img src="imgs/4_17.png" alt="Saga Orchestration with Event Sourcing" width="400"/>
+
+Vediamo l'esecuzione della Saga. Supponiamo che un utente, Alice, voglia acquistare due magliette.
+
+**Fase 1 --- Order Service**
+1. L'Order Service riceve la richiesta di acquisto, contatta quindi l'orchestratore
+2. L'orchestratore avvia una nuova Saga, registrandone l'indirizzo nel proprio log
+3. L'orchestratore comunica all'Order Service di registrare l'ordine
+4. L'Order Service memorizza l'evento "creazione dell'ordine" nell'Event Store e aggiorna il proprio DB privato
+5. L'Order Service comunica il successo dell'operazione all'orchestratore
+
+**Fase 2 --- Payment Service**
+1. L'orchestratore registra il completamento della prima operazione e avvia quella di pagamento
+2. Il Payment Service riceve la richiesta di pagamento --> registra l'evento nell'Event Store, esegue il pagamento e aggiorna il proprio DB privato
+3. Il Payment Service comunica il successo dell'operazione all'orchestratore
+
+**Fase 3 --- Stock Service**  
+L'orchestratore richide allo Stock Service di decrementare le scorte di magliette disponibili di 2 unità. Tuttavia il servizio rileva che non ci sono abbastanza scorte disponibili --> lo Stock Service comunica allora all'orchestratore il fallimento della tx locale.
+
+Si passa allora alla **Compensazione delle tx**: l'orchestratore deve annullare gli effetti delle tx predentemente eseguite. Nello specifico:
+- comunica all'Order Service di annullare l'ordine
+- comunica al Payment Service di annullare il pagamento, riaccreditando l'importo ad Alice
+
+I microservizi usano le info memorizzate nell'event store per identificare le operazioni da compensare --> il log dell'orchestratore assume una forma del tipo:
+```text
+Start Saga Order 1
+
+Start Order 1
+End Order 1
+
+Start Payment 1
+End Payment 1
+
+Start Stock 1
+Abort Stock 1
+
+Compensate Order 1
+Compensate Payment 1
+
+End Saga Order 1
+```
+La Saga quindi termina avendo compensato gli effetti di tutte le tx locali precedentemente completate.
+
+### CQRS Pattern
+**CQRS** sta per **Command Query Responsibility Segregation**.  
+Nelle architetture a microservizi può essere necessario 
+- eseguire query che coinvolgono dati appartenenti a più microservizi
+- gestire separatamente le operazioni di lettura e scrittura dei dati, di modo da consentirne una scalabilità indipendente.
+
+La soluzione è il pattern CQRS, che separa:
+- **Commands**: operazioni di scrittura che modificano lo stato dei dati
+- **Queries** che invece sono operazioni di lettura che non modificano lo stato dei dati
+
+La soluzione è introdurre un **View Database**, i.e. una replica di sola lettura progettata per ottimizzare le query.  
+Il View DB viene aggiornato sottoscrivendo i **domain events** pubblicati dai microservizi proprietari dei dati.
+
+<img src="imgs/4_18.png" alt="CQRS Pattern" width="400"/>
+
+Il vantaggio principale è la possibilità di far scalare in modo indipendente le operazioni di lettura e quelle di scrittura, aumentando il throughput dell'applicazione.
+
+### Microservices Observability 
+L'**Observability** è la capacità di comprendere lo stato interno di un sistema a partire dalle informazioni di telemetria che questo produce.  
+Le principali info utilizzate sono **Logs** (registrazione di eventi), **Metrics** (misurazioni quantitative tipo latenza, CPU, memoria, traffico di rete...) e **Traces** (info relative al percorso di esecuzione di una richiesta attraverso il sistema).
+
+Si richiama in questo senso cAdvisor, già incontrato parlando della virtualizzazione, che consente di raccogliere info sull'uso delle risorse dei container.
+
+**Monitoring vs Observability**: sono due concetti strettamente connessi ma non coincidenti:
+
+<img src="imgs/4_19.png" alt="Monitoring vs Observability" width="400"/>
+
+L'osservabilità richiede il monitoraggio, ma non si limita a questo.  
+Nelle applicazioni a microservizi l'osservabilità è particolarmente complessa in quanto una singola richiesta può attraversare più sistemi distribuiti, rendendo difficile correlare le informazioni di telemetria raccolte dai diversi microservizi.
+
+Gli obiettivi dell'osservabilità sono
+- **Debug dell'applicazione**
+- Analizzare la performance e la latenza, tra cui le **tail latency** (i.e. le latenze più elevate che possono compromettere l'esperienza dell'utente)
+- **Analizzare le dipendenze tra microservizi**
+- **Trovare la causa originaria delle anomalie**
+
+Si sottolinea l'importanza di non limitare l'analisi delle prestazioni al valor medio dei tempi di risposta: in molti sistemi distribuiti infatti *una piccola percentuale delle richieste può presentare tempi di risposta molto più elevati rispetto alla maggioranza delle richieste*.  
+Questo fenomeno è noto come **Tail latency** dato che riguarda i valori che si trovano nella coda della distribuzione delle latenze.
+
+<img src="imgs/4_20.png" alt="Tail Latency" width="400"/>
+
+Per queste ragioni si usano i **percentili**: **P95** indica il valore entro il quale viene servito il 95% delle richieste, **P99** indica il valore entro il quale viene servito il 99% delle richieste e così via.  
+Nell'esempio P95 con latenza 71ms indica che il 95% delle richieste viene servito con latenza inferiore a 71ms, P99 a 120ms indica che il 99% delle richieste viene servito con latenza inferiore a 120ms.  
+Il restante 1% potrebbe avere tempi di risposta **anche molto superiori** a 120ms.
+
+Si evidenzia in questo senso come un **SLA** espresso in termini di percentili fornisca info più utili rispetto rispetto a una misura basata solo sul valore medio della latenza.  
+Per ridurre il Tail Latency molte tecniche, ad es. l'invio della stessa richiesta a più repliche come visto in gRPC con hedging.
