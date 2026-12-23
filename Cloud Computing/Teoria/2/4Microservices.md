@@ -563,3 +563,135 @@ Il restante 1% potrebbe avere tempi di risposta **anche molto superiori** a 120m
 
 Si evidenzia in questo senso come un **SLA** espresso in termini di percentili fornisca info più utili rispetto rispetto a una misura basata solo sul valore medio della latenza.  
 Per ridurre il Tail Latency molte tecniche, ad es. l'invio della stessa richiesta a più repliche come visto in gRPC con hedging.
+
+---
+
+Un'applicazione a microservizi può esser rappresentata come un grafo diretto dove i nodi sono i microservizi e gli archi sono le relazioni di comunicazione tra questi.  
+In alcuni casi la struttura ha una forma di **DAG** se le comunicazioni sono unidirezionali.
+
+<img src="imgs/4_21.png" alt="Microservices DAG" width="400"/>
+
+Supponiamo di rilevare un sovraccarico di E --> la causa potrebbe risiedere direttamente in E; dipendere da un altro microservizio che gli manda troppe richieste o derivare da uno scaling non opportunamente coordinato tra i vari servizi.
+
+Attraverso la **Root Cause Analysis** si cerca di individuare la vera origine del problema, usando il grafo delle dipendenze assieme a log, metriche e tracce.
+
+#### Observability Patterns: Log Aggregation
+**Problema** (ricorda di mettere **Problema** all'inizio di tutti i pattern): ogni istanza di un microservizio produce i propri log --> in un'applicazione distribuita, questi log sono quindi distribuiti tra tanti microservizi, container e nodi fisici --> diventa difficile avere una visione completa del comportamento dell'applicazione.
+
+La soluzione è usare un **Centralized Logging Service** che raccoglie e aggrega i log provenienti dalle varie istanze dei microservizi.
+
+<img src="imgs/4_22.png" alt="Log Aggregation" width="400"/>
+
+In questo modo il team DevOps può cercare info nei log aggregati, analizzare il comportamento dell'applicazione e configurare alert in presenza di specifici messaggi di log.
+
+Tra gli svantaggi il fatto che se il servizio è fisicamente centralizzato può rappresentare un **collo di bottiglia** e un **SPOF**, inoltre **substantial infrastructure** (la gestione di grandi quantità di log richiede infrastruttura significativa).
+
+Esempi AWS CloudWatch, Elastic Stack, Grafana Loki, Splunk.
+
+#### Observability Patterns: Distributed Tracing
+**Problema**: l'aggregazione dei log non è sufficiente per ricostruire facilmente l'intero percorso di una richiesta che attraversa tanti servizi --> **difficile fare troubleshooting**
+
+L'obiettivo del **Distributed Tracing** è ricostruire la traccia *end-to-end* dell'esecuzione di una richiesta, dalla ricezione fino alla restituzione della risposta al client.
+
+Per risolvere il problema i microservizi vengono opportunamente **strumentati** (**instrumented**) introducendo un codice che permette di:
+1. Assegnare un **Trace ID** univoco per ogni richiesta dell'utente
+2. Propagare il **Trace Context** (quindi trace ID e ID dello span (i.e. operazione) che ha generato la richiesta)
+3. Includere il Trace ID nei messaggi di log e registrare le informazioni delle singole operazioni (i.e. gli span) in un database distribuito
+
+Il principale svantaggio è la grande quantità di dati generati dalle tracce, che richiede un backend dedicato alla loro memorizzazione e interrogazione.
+
+#### Dapper
+**Dapper** è un sistema di Distributed Tracing sviluppato da Google, che ha ispirato molti strumenti successivi. Si basa sui concetti fondamentali di **Span** e **Trace**. 
+
+Uno **Span** è *una singola unità di lavoro*, ad es. una richiesta HTTP, l'invocazione di un microservizio o una chiamata a un DB. Contiene info come nome dell'operazione, istante di inizio e durata dell'operazione.
+
+Una **Trace** è un insieme di span collegati da relazioni padre-figlio che descrivono come una richiesta si propaga attraverso i vari componenti dell'applicazione. 
+
+Ogni Span possiede uno **Span ID**, un **Parent ID** (identificativo dello span padre, se esiste) e un **Trace ID** che identifica la traccia complessiva a cui appartiene lo span.
+
+---
+
+Poiché memorizzare tutte le tracce prodotte da un sistema distribuito di grandi dimensioni sarebbe molto oneroso, Dapper usa un meccanismo di **sampling** delle tracce.  
+In particolare si usa un **adaptive sampling rate**, per cui si modifica dinamicamente il tasso di campionamento in base al volume del traffico e comportamento del sistema (es. aumentare il tasso di campionamento in caso di errori o latenze elevate, ridurlo in condizioni operative normali).
+
+Gli obiettivi nell'uso di campionamento dinamico sono ridurre l'uso dello Storage, del traffico di rete e in generale dell'overhead introdotto dalla strumentazione del codice.
+
+La raccolta e memorizzazione delle tracce avviene trammite un'infrastruttura distribuita per cui:
+1. ogni servizio registra le info relative agli span nei propri file di log locali
+2. i **Dapper Daemons** prelevano queste info con meccanismi di pull, per poi inviarle a un'infrastruttura di raccolta
+3. Le tracce vengono infine memorizzate in **Bigtable**, un database distribuito di Google (a ogni riga corrisponde un Trace ID)
+
+---
+
+Tra i principali strumenti open-source per il Distributed Tracing troviamo **Jaeger**, **Zipkin** e **OpenTelemetry** (framework standardizzato a livello industriale).  
+OpenTelemetry in particolare fornisce supporto per molti linguaggi di programmazione, integrazione con altri framework e librerie e possibilità di esportare le tracce verso backend diversi come Jaeger e Zipkin.
+
+Per garantire interoperabilità tra tecnologie diverse, il W3C ha introdotto lo standard **W3C Trace Context**, che definisce un formato standardizzato per la propagazione delle info di tracing.
+
+### Esempio di applicazione a microservizi: Online Boutique
+Online Boutique è un'applicazione di riferimento proposta da Google, che implementa un negozio online dove gli utenti possono acquistare prodotti, aggiungerli al carrello e fare acquisti.
+
+L'applicazione è fatta di 10 microservizi, e un generatore di carico (*Load Generator*), e i microservizi sono sviluppati usando diversi linguaggi di programmazione ma comunicando con gRPC e Protocol Buffers --> **polyglot microservices**.
+
+Altro approccio possibile sempre per microservizi poliglotti è usare REST + JSON, che ha il vantaggio di essere più semplice e human readable. 
+
+Analizzando l'architettura di Online Boutique si evidenzia la presenza di due pattern principali:
+- **API Gateway** al frontend, che rappresenta il punto di accesso all'applicazione
+- **Orchestration**, tramite il Checkout Service, che coordina le operazioni necessarie al completamento di un acquisto
+
+Tra le tecnologie usate si ha *Kubernetes* per la container orchestration, gRPC per la comunicazione, Istio / Cloud Service Mesh per la gestione traffico, sicurezza e osservabilità, Google Cloud Observability per il monitoring, logging e tracing, *Locust* per il load testing (i.e. generazione di richieste per valutare il comportamento dell'applicazione sotto carico) e *Skaffold*, che facilita lo sviluppo e il deployment.
+
+<img src="imgs/4_23.png" alt="Online Boutique Architecture" width="400"/>
+
+# Microservice evolution
+Si illustrano ora quattro generazioni di architetture a microservizi. Queste generazioni **coesistono**: non si tratta di tecnologie che necessariamente sostituiscono le precedenti.
+
+## First Gen: Containers and Orchestration
+La prima generaziione si basa sull'uso di **Container-based Virtualization** (es. Docker), **Service Discovery** (es. etcd e ZooKeeper), **Monitoraggio e analisi delle risorse** (es. Prometheus, Graphite, InfluxDB) e **Container Orchestration** (es. Kubernetes, Docker Swarm)
+
+La limitazione principale di questa generazione è che **l'application-level Fault Tolerance deve essere implementata direttamente nel codice dei microservizi** --> lo sviluppatore non deve occuparsi solo della logica di business, ma anche implementare i meccanismi necessari a gestire i fallimenti.
+
+## Second Gen: Service Discovery and Fault Tolerance
+Qui si introducono strumenti di Service Discovery e librerie di comunicazione **fault-tolerant** --> l'obiettivo è rendere la comunicazione tra microservizi più affidabile, ma comunque efficiente.
+
+Si introducono librerie che implementano direttamente i diversi **resiliency patterns** come *Circuit Breaker*, Fallback, Retry e Timeout.  
+Esempi sono Finagle, Resilience4j e Consul per il discovery.
+
+La principale limitazione è che **lo sviluppatore deve comunque interagire esplicitamente con le librerie di fault tolerance nel codice applicativo**, ma almeno non deve implementare autonomamente questi meccanismi.
+
+## Third Gen: Service Mesh e Sidecar Proxies
+La terza generazione ha l'obiettivo di **disaccoppiare dal codice applicativo le funzionalità legate alla comunicazione tra microservizi**: a questo scopo si introducono i **Sidecar Proxies** e i **Service Mesh**.
+
+Un **Sidecar Proxy** è un componente ausiliario associato a un microservizio che si occupa specificatamente di gestirne gli aspetti di comunicazione.
+
+<img src="imgs/4_24.png" alt="Sidecar Proxy" width="400"/>
+
+I vantaggi sono la **separazione logica di comunicazione dal codice applicativo**, il miglioramento della **riusabilità del software** e la disponibilità di **un'interfaccia di comunicazione omogenea**.
+
+### Service Mesh
+Una **Service Mesh** è un livello infrastrutturale per le applicazioni a microservizi che facilita e gestisce la comunicazione tra questi --> le funzionalità offerte dalla Service Mesh **non devono essere necessariamente incorporate nel codice dei microservizi**.
+
+Tra le principali funzionalità offerte da una Service Mesh troviamo:
+- **Traffic Management** (Service Discovery, LB, Routing..)
+- **Sicurezza** (autenticazione, encryption, autorizzazione tra servizi)
+- **Resilienza** (Circuit Breaker, Retry, Timeout, Fallback)
+- **Observability** (monitoraggio, Logging, Tracing delle interazioni tra microservizi)
+
+Esempi di Service Mesh sono *Istio*, *Linkerd* e *Consul*.
+
+---
+
+In generale l'architettura di una Service Mesh è fatta di due livelli. 
+
+**Data Plane**: è decentralizzato e, nell'approccio tradizionale, costituito dall'insieme di Sidecar Proxies associati ai microservizi.  
+Ogni proxy gestisce il traffico in ingresso (*inbound traffic*) e quello in uscita (*outbound traffic*) del microservizio a cui è associato.
+
+**Control Plane**: si occupa della gestione centralizzata della configurazione dei diversi proxy --> stabilisce le politiche di comunicazione che devono essere applicate dal Data Plane.
+
+<img src="imgs/4_25.png" alt="Service Mesh Architecture" width="400"/>
+
+Quindi il Control Plane definisce le politiche, mentre il Data Plane le applica durante le effettive comunicazioni tra microservizi.
+
+La **differenza rispetto all'API Gateway** è che mentre quest'ultimo gestisce principalmente la comunicazione tra i client esterni e l'applicazione, la Service Mesh si occupa principalmente della comunicazione interna tra microservizi.
+
+(Chiedi di continuare con la terza gen, poi vai di quarta gen e serverless e fermati prima di kubernetes).
