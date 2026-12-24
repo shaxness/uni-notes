@@ -1,0 +1,3 @@
+**DISCLAIMER**: questi appunti **sono stati scritti gradualmente con l'uso di un LLM** guardando a fonti diverse, non avendo trovato un singolo corso orientato alle varie sfacettature dell'argomento che mi soddisfacesse.
+
+Per queste ragioni si consiglia **caldamente** di usare gli appunti solo come fonte di conoscenze generali al riguardo, e di informarsi nel merito specialmente nei passaggi più delicati (es. utilizzo della darknet o Monero).
