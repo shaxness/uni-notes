@@ -694,4 +694,225 @@ Quindi il Control Plane definisce le politiche, mentre il Data Plane le applica 
 
 La **differenza rispetto all'API Gateway** è che mentre quest'ultimo gestisce principalmente la comunicazione tra i client esterni e l'applicazione, la Service Mesh si occupa principalmente della comunicazione interna tra microservizi.
 
-(Chiedi di continuare con la terza gen, poi vai di quarta gen e serverless e fermati prima di kubernetes).
+#### Sidecarless Service Mesh e Proxyless
+
+Nell'implementazione tradizionale è associato **un Sidecar Proxy per ogni microservizio** --> se un microservizio è replicato tre volte, ci saranno tre Sidecar Proxy associati a ciascuna replica che gestisce i relativi traffici in ingresso e in uscita.
+
+I principali svantaggi che ciò comporta sono **resource overhead** (ogni proxy comporta consumo aggiuntivo di CPU e memoria) e **latenza** per via della presenza di intermediari.
+
+es. 5 microservizi, ciascuno con una sola replica, richiedono complessivamente 10 container per i microservizi e i relativi Sidecar Proxy!
+
+Un approccio più recente in questo senso, usato ad es. da *Istio Ambient*, è detto **Sidecarless**: si introduce un proxy condiviso a livello di nodo fisico anziché per ciascuna istanza del microservizio.
+
+In particolare, si usa un proxy di livello 4 (livello di trasporto), eventualmente affiancato da uno di livello 7 dove necessario.  
+Il **vantaggio** è semplificazione del depoyment e riduzione delle risorse necessarie, lo **svantaggio** è che il proxy, essendo condiviso, può diventare *collo di bottiglia* per i microservizi eseguiti sullo stesso nodo.
+
+<img src="imgs/4_26.png" alt="Sidecarless Service Mesh" width="400"/>
+
+Un altro approccio è il **Proxyless**, dove la logica del proxy è incorporata direttamente nella libreria usata dalla applicazione (es. gRPC).  
+
+In questo modo il Control Plane mantiene controllo sulla configurazione, interagendo però con la libreria applicativa piuttosto che il proxy in sé.
+
+<img src="imgs/4_27.png" alt="Proxyless Service Mesh" width="400"/>
+
+## Fourth Gen: Serverless Computing
+La quarta generazione di architetture a microservizi è rappresentata dal **Serverless Computing**: si tratta di un paradigma del Cloud Computing orientato a sviluppare, fare deployment e eseguire applicazioni **senza occuparsi di gestire i server né le risorse infrastrutturali** affinché lo sviluppatore si concentri sulla **business logic**.
+
+Gli aspetti chiave del serverless computing che lo differenziano da un classico IaaS o PaaS è che in particolare vengono delegati:
+- *Provisioning delle risorse*
+- *Elastic Scalability*
+- *Fault Tolerance a livello infrastrutturale*
+- *Gestione degli ambienti di esecuzione*
+
+Si potrebbe dire che il serverless computing è un gradino di astrazione più in alto rispetto al PaaS.  
+Chiaramente quindi serverless non significa senza server, le applicazioni vengono sempre eseguite su server, è solo che la loro gestione è **trasparente allo sviluppatore**.
+
+Un altro modo per capire il serverless computing è con l'analogia del trasloco:
+- Self-hosting --> ci occupiamo autonomamente di tutte le attività del trasloco
+- IaaS/PaaS --> deleghiamo alcune delle attività a un'impresa esterna, mantenendo comunque alcune responsabilità
+- Serverless --> *si delegano praticamente tutti gli aspetti operativi*
+
+Un altro aspetto fondamentale del paradigma Serverless è il modello di tariffazione pay-per-use, ma **a grana fine**: l'utente paga in proporzione alle risorse effettivamente consumate dall'applicazione.  
+
+Mentre nei modelli IaaS ad es. c'è più un pay-per-time dove si paga per ogni ora di utilizzo, qui la grana è molto più fine (es. si paga per GB/s)
+
+### FaaS e BaaS
+Nel Serverless Computing si distinguono due modelli di servizio principali, spesso usati insieme.
+
+Il **FaaS Function as a Service** è il modello più rappresentativo di questo paradigma: l'unità computazionale è rappresentata da una **funzione**, la cui esecuzione viene attivata in risposta a un evento (*trigger*), come una richiesta HTTP.
+
+Le funzioni sono unità modulari di codice, generalmente più piccole dei microservizi e possono esser composte tra loro per realizzare applicazioni più complesse. *Lo sviluppatore fornisce il codice della funzione, mentre la piattaforma gestisce il relativo ambiente di esecuzione.*
+
+Il **BaaS Backend as a Service** consiste invece nel fornire agli sviluppatori servizi di backend accessibili tramite API e gestite con logica serverless.  
+
+Esempi di servizi BaaS sono autenticazione, data storage e database, notifiche push, messaging tra microservizi...  
+
+Esempi concreti di BaaS sono *AWS DynamoDB* (in modalità *on-demand*), *Google Cloud Firestore e *Google Cloud Pub/Sub*, *AWS Amplify* per il deployment...
+
+---
+
+Concentriamoci su **FaaS**. Per capirne il funzionamento, consideriamo come viene gestita l'invocazione di una funzione.
+
+Se arriva una richiesta di invocazione e l'ambiente di esecuzioen non è già stato inizializzato, allora la piattaforma deve tra le altre cose
+1. allocare le risorse necessarie
+2. inizializzare l'ambiente di esecuzione (tipicamente un container o un microVM)
+3. caricare il runtime e codice della funzione
+4. eseguirla
+
+Il ritardo dovuto all'inizializzazione dell'ambiente di esecuzione è noto come **cold start** (se ad es. container allora serve l'immagine, che può essere pullata da un registry remoto o creata da un Dockerfile... aumenta la latenza di risposta!)
+
+Quando una funzione termina la propria esecuzione la piattaforma tipicamente non dealloca subito il relativo ambiente per il **principio di località temporale** --> l'ambiente è mantenuto per un certo tempo, detto **Grace Period** --> se una nuova richiesta arriva in quel tempo si verifica un **Warm Start**.
+
+<img src="imgs/4_28.png" alt="Cold Start vs Warm Start" width="400"/>
+
+Esiste quindi un trade-off nel determinare la durata del grace period: intervallo troppo breve aumenta la probabilità di cold start, intervallo troppo lungo aumenta potenziale spreco di risorse e quindi costi.
+
+Quando arrivano più richieste concorrenti, la piattaforma può istanziare più ambienti di esecuzione per la stessa funzione --> si realizza uno **scaling orizzontale automatico** tramite replicazione delle istanze della funzione (vedremo come questo può potenzialmente rappresentare un problema di sicurezza con il Denial of Wallet).
+
+### Serverless Features
+Principali caratteristiche del serverless computing:
+- **Risorse computazionali effimere** dato che esistono solo nella durata dell'invocazione della funzione ed eventuale grace period --> lo svantaggio è il Cold Start
+- **Automated Elasticity** per cui le risorse possono scalare da zero istanze (se non ci sono richieste) al numero necessario per gestire il carico per poi eventualmente di nuovo tornare a zero --> si parla infatti di **Scale to Zero**.  
+  Lo sviluppatore non si occupa minimamente di implementare i meccanismi di autoscaling
+- **True Pay-per-Use** grazie a un modello di tariffazione a grana fine.  
+  In AWS Lambda in particolare il costo dipende principalmente da numero e durata di invocazioni, quantità di memoria allocata alla funzione --> combinando la quantità di memoria con la durata si ottiene una misura in **GB/secondo** (es. una funzione per la quale si allocano 2 GB e che è eseguita per 3 sec consuma 6 GB/s).  
+  In questo senso inoltre si osserva esplicitamente come nelle tariffe ARM risulti più conveniente rispetto a x86 grazie alla sua maggiore efficienza energetica.
+- **Event-driven execution**: tra gli eventi che possono triggerare una funzione in particolare richiesta HTTP, arrivo di un msg in coda, caricamento di un file in un servizio di storage, aggiornamento di un DB...
+- **NoOps (No Operations)**: il paradigma serverless semplifica il deployment, delegando alla piattaforma gli aspetti operativi come scaling, provisioning e manutenzione affinché lo sviluppatore si concentri sulla business logic.
+- **Può essere usato in molti contesti applicativi** come enterprise automation, real-time data analytics, ML inference... 
+
+Su quest'ultimo punto, la scelta del serverless dipende in particolare **dalle caratteristiche del carico applicativo e relativa convenienza economica**.
+
+Per carici sporadici e variabili può convenire grazie al pay-per-use a grana fine, mentre per carichi elevati e costanti potrebbe piuttosto convenire un IaaS o PaaS, dove si paga per il tempo di utilizzo delle risorse, ma a costi inferiori rispetto al serverless.
+
+<img src="imgs/4_29.png" alt="Serverless vs IaaS/PaaS" width="400"/>
+
+### Serverless: Cloud Services
+I principali Cloud Provider offrono il Serverless Computing come servizio completamente gestito (*fully managed service*).  
+Esempi sono **AWS Lambda**, Microsoft Azure Functions, Google Cloud Run Functions.
+
+L'utente dispone di un numero limit1ato di parametri di configurazione (detti *knobs*) con cui controllare le prestazioni (ad es. in AWS Lambda, può specificare la quantità di memooria allocata alla funzione, mentre la CPU no perché è proporzionale alla memoria).
+
+L'autoscaling è gestito automaticamente, anche se è possibile configurare alcuni limiti legati alla concorrenza.
+
+I Cloud Provider offrono anche servizi di supporto alle applicazioni serverless come *Event Notifications*, *Storage*, *Message Queues* e *Databases*.
+
+---
+
+Il paradigma serverless può anche essere usato nell'ambito Edge Computing, eseguendo le funzioni **in prossimità delle sorgenti dei dati o degli utenti**.
+
+Ciò è particolarmente interessante ad es. per il processamento dei dati provenienti da sensori IoT (es. AWS Lambda@Edge, Akamai EdgeWorkers, Cloudflare Workers...)
+
+---
+
+Esempi di applicazioni serverless
+
+Il primo è un'applicazione Web su AWS che implementa una To-do List. Ogni funzionalità applicativa (tipo aggiungere, modificare, visualizzare o cancellare un elemento dalla lista) è implementata con una funzione lambda.
+
+I servizi AWS usati sono ovviamente *AWS Lambda* per l'esecuzione della business logic, un *API Gateway* come punto accesso alle funzioni, *DynamoDB* per memorizzare i dati, *Cognito* per autenticare gli utenti, *Amplify* per l'hosting del contenuto statico e *Route 53* per il DNS.
+
+<img src="imgs/4_30.png" alt="Serverless To-do List" width="400"/>
+
+Un altro esempio visto brevemente è con Google Cloud Run Functions dove lo sviluppatore definisce il codice della funzione, mentre Google si occupa del deployment e gestioen operativa.
+
+### Serverless: Open-source Platforms
+Il serverless computing non è necessariamente legato ai Cloud Provider pubblici: esistono piattaforme open-source che possono essere eseguite su hardware general-purpose (*commodity hardware*) permettendo di realizzare infrastrutture serverless private.
+
+Esempi di queste piattaforme sono **OpenFaaS**, Fission, Knative, Nuclio.  
+La maggior parte di queste piattaforme usa **Kubernetes** come sistema sottostante per orchestrare e gestire i container che eseguono le funzioni serverless, che si occupa oltre della gestione dei singoli container anche di container scheduling e service discovery, gestione elasticità, self-healing...
+
+#### OpenFaaS
+Si tratta di un framework serverless distribuito costruito sopra Docker e Kubernetes.
+
+L'architettura di OpenFaaS è *layered* con tre componenti principali:
+- **OpenFaaS Gateway** che espone una REST API con cui gestire le funzioni, invocandole o scalandole e raccogliendo altre info di monitoraggio
+- **NATS** che è un sistema di messagistica per l'esecuzione asincrona delle funzioni
+- **Prometheus** che è un sistema di monitoraggio per raccogliere le metriche necessarie a fare autoscaling dal Gateway
+
+<img src="imgs/4_31.png" alt="OpenFaaS Architecture" width="400"/>
+
+L'esecuzione di una funzione può avvenire in due modalità:
+- **Sincrona**: il gateway riceve la richiesta, la inoltra alla funzione usando l'infrastruttura gestita da Kubernetes, la funzione è eseguita e il gateway restituisce la risposta al client
+- **Asincrona** per cui il gateway riceve la richiesta e *la inserisce in una coda di NATS* perché venga eseguita successivamente.
+
+#### Serverledge: Serverless across the Edge-Cloud Continuum
+Piccola marchetta a Tor Vergata: **Serverledge** è una piattaforma FaaS decentralizzata sviluppata da Russo Russo et al.
+
+**Problema**: le piattaforme serverless open-source tradizionali si basano su alcuni concetti fortemente centralizzati, come il Gateway, che rappresentano potenziale SPOF e collo di bottiglia.  
+Questo approccio è quindi poco adatto all'**Edge-Cloud Continuum** dove le risorse sono distribuite e geograficamente lontane tra loro.
+
+Serverledge propone un'architettura decentralizzata dove ogni nodo può ricevere e gestire le richieste di invocazione.  
+Quando un nodo non ha risorse sufficienti --> può fare **offloading** e delegare l'esecuzione a un altro nodo.
+
+L'offloading può avvenire a un nodo pari sulla stessa edge zone, a un nodo in un'altra edge zone o a un nodo nel cloud.
+
+<img src="imgs/4_32.png" alt="Serverledge Architecture" width="400"/>
+
+### Stateful Functions
+Le funzioni serverless sono tipicamente **stateless**, dato che ciò semplifica la loro gestione in termini di **scalabilità orizzontale** e **fast recovery**.
+
+Alcune applicazioni però, tipo ML o Stream Processing, richiedono il mantenimento di uno stato tra le varie invocazioni.  
+Si distinguono due soluzioni possibili:
+- **Externalize State**: già visto in precedenza, lo stato è memorizzato in un sistema di storage esterno come Redis o DynamoDB.  
+  Le singole funzioni rimangono quindi stateless. Lo **svantaggio** è che il sistema di storage deve garantire accessi efficienti e scalabili allo stato condiviso, altrimenti rischia di diventare collo di bottiglia e compromettere i vantaggi dell'autoscaling.
+
+  <img src="imgs/4_33.png" alt="Externalize State" width="400"/>
+- **Embed State into the Serverless Runtime**: lo stato è gestito direttamente dalla piattaforma serverless, che lo colloca in prossimità di computazione.  
+  In questo modo la piattaforma si occupa in modo trasparente di persistenza dello stato, replicazione, recovery in caso di fallimenti.
+
+  <img src="imgs/4_34.png" alt="Embed State into the Serverless Runtime" width="400"/>
+
+  Questa soluzine rende la piattaforma serverless più complessa, ma rende la gestione dello stato trasparente allo sviluppatore.  
+  Esempi sono Azure Durable Functions e Cloudflare Durable Objects.
+
+### Function Composition
+Come detto, il principio di progettazione delle applicazioni serverless consiste nello sviluppare funzioni piccole, *single-purpose* e preferibilmente stateless.
+
+Ciò semplifica la comprensione, testing, debugging e manutenzione; e aiuta anche di molto lo scaling e l'aggiornamento delle singole funzioni indipendentemente.
+
+Per realizzare funzioni più complesse, queste vengono combinate con un **Workflow** che definisce le relazioni e dipendenze tra le varie funzioni.  
+Anche in questo caso, come per i classici microservizi:
+- **Orchestration** se un coordinatore centrale gestisce l'esecuzione delle funzioni
+- **Choreography** se le funzioni si coordinano tramite eventi
+
+Un Workflow può comprendere diverse moodalità di composizione delle funzioni, come *sequenziale*, *parallela* (*Fork/Join*), *Branch condizionale*...
+
+#### AWS Step Functions
+AWS Step Functions è un servizio stateless di AWS che permette di coordinare funzioni Lambda e altri servizi cloud con la definizione di un Workflow modellato come una **macchina a stati finiti**.
+
+Es. processamento di immagini caricate su Amazon S3:
+1. il caricamento genera un evento
+2. l'evento triggera l'esecuzione del workflow, secondo cui devono essere eseguite in parallelo due funzioni
+   - riconoscimento degli oggetti nell'immagine tramite Amazon Rekognition
+   - estrazione dei metadati dell'immagine come formato e dimensioni
+3. I risultati sono memorizzati in DynamoDB
+
+Quindi con questo servizio lo sviluppatore definisce sia il codice delle singole funzioni Lambda che la logica del Workflow che le compone.
+
+<img src="imgs/4_35.png" alt="AWS Step Functions" width="400"/>
+
+### Serverless Challenges and Limitations
+**Performance**: il **cold Start** di cui abbiamo già parlato, ma anche la **performance variability** dato che l'autoscaling può introdurre variabilità nelle prestazioni, specie in presenza di improvvisi picchi di carico.
+
+**Supporto per linguaggi di programmazione** che varia in base al cloud provider, e il fatto che la scelta del linguaggio influenza le prestazioni della funzione, il tempo di cold start, il costo dell'esecuzione etc..
+
+**Sicurezza**: anzitutto la presenza di numerose funzioni potenzialmente accessibili dall'esterno aumenta la superficie di attacco.
+
+Un attacco in particolare è il **Denial of Wallet**: un elevato numero di richieste malevole può generare costi significativi per il proprietario dell'applicazione.
+
+Su quest'ultimo punto: un tradizionale attacco DoS determina l'esaurimento delle risorse del server, ma nel Serverless a causa dell'**elasticità automatica** il ssitema può continuare ad allocare le risorse per gestire le richieste entro i limiti operativi.  
+Poiché ogni invocazione genera un costo --> può verificarsi un esaurimento delle risorse finanziare del fornitore dell'applicazione...
+
+**Resources**: nonostante l'elasticità sia gestita in automatico, le risorse disponibili per ogni funzione sono limitate.  
+
+Ad es. per AWS Lambda la memoria allocabile va dai 128 MB ai 10 GB, e il tempo massimo di esecuzione è di 15 minuti. 
+
+Questi limiti possono rendere il Serverless **poco adatto ad applicazioni memory intensive** o caratterizzate da **long-running tasks**.
+
+Inoltre molte piattaforme offrono supporto limitato o assente per le GPU.
+
+**Transazioni**: non esiste supporto nativo per le transazioni che coinvolgono funzioni diverse --> **la gestione della consistenza è resposabilità dello sviluppatore**, che può usare soluzioni come il **Saga Pattern** visto nei microservizi.
+
+**Non sempre conveniente**: come visto il Serverless è **cost-effective** per traffico sporadico/imprevedibile e applicazioni con basso utilizzo di risorse, mentre **non cost-effective** se il traffico è elevato e costante, applicazioni long-running e con elevati requisiti di memoria o CPU.
+
+**Vendor lock-in**, in quanto i servizi serverlesso sono spesso legate alle specifiche tecnologie del cloud provider a cui si fa riferimento (es. API proprietarie, meccanismi di triggering..) --> migrare a un altro provider può essere complesso e costoso.
