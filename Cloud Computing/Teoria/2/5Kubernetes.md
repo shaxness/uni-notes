@@ -83,3 +83,164 @@ I **Worker Nodes** sono le macchine fisiche o virtuali che ospitano i Pod delle 
 - **Container Runtime** per l'effettiva esecuzione dei container 
 
 ### Kubernetes Terminology
+Con **Workload** si indica un'applicazione containerizzata in esecuzione su Kubernetes, tramite uno o più Pod.
+
+Un **Deployment** è un oggetto Kubernetes che dichiara lo stato desiderato (*desired state*) di un'applicazione generalmente stateless.  
+In particolare un Deployment specifica *le immagini dei container da utilizzare*, *la configurazione dei Pod* e *il numero di repliche desiderato*.
+
+I Deployment consentono di fare **Scaling** (modificando il numero di repliche dei Pod), **Rollout** (i.e. effettuare aggiornamenti del codice applicativo in modo controllato) e **Rollback** (ritornare a una versione precedente di Deployment se necessario).  
+Gli aggiornamenti possono anche essere fatti durante l'esecuzione dell'applicazione, tramite meccanismi come i Rolling Updates.
+
+Il Deployment è tipicamente descritto tramite un file **YAML**, analogamente a quanto visto con Docker Compose. Ad es:
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+        - name: nginx
+          image: nginx
+```
+è un Deployment che specifica di voler eseguire 3 repliche di un Pod contenente un container con immagine `nginx`.
+
+Per applicare il Deployment si usa il comando:
+```bash
+kubectl apply -f deployment.yaml
+```
+secondo quindi un **approccio dichiarativo** (l'utente dichiara lo stato desiderato e Kubernetes si occupa di raggiungerlo e mantenerlo).
+
+---
+
+Come visto, ogni Pod possiede un proprio IP, ma l'insieme dei Pod che compongono un'applicazione può cambiare dinamicamente nel tempo (es. un Pod può essere creato dopo un'operazione di scaling, eliminato o sostituito in caso di crash).
+
+Il **Service** è un'astrazione che definisce un insieme logico di Pod e una policy per accedervi. In particolare fornisce:
+- IP stabile
+- un nome DNS stabile
+- un meccanismo di Load Balancing tra i Pod che compongono il Service
+
+<img src="imgs/5_3.png" alt="Service" width="400"/>
+
+In questo modo i client possono comunicare con il Service senza conoscere gli IP dei singoli Pod.
+
+#### Hands on: Deployment
+Vediamo un breve esempietto di Deployment di un server nginx. 
+```bash
+kubectl create deployment hello --image=nginx
+```
+crea un Deployment chiamato `hello`, usando un'immagine `nginx`. Non avendo specificato il numero di repliche, Kubernetes crea un solo Pod. Per visualizzare i Pod creati si può usare il comando `kubectl get pods`.
+
+Per lo scaling:
+```bash
+kubectl scale deployment hello --replicas=3
+```
+stiamo specificano lo stato desiderato del Deployment, ci aspettiamo quindi che Kubernetes prima o poi porti il numero di repliche a 3 automaticamente.  
+In questo esempio lo scaling è *manuale*, vedremo un esempio di autoscaling più avanti.
+
+Esponiamo il Deployment tramite un Service:
+```bash
+kubectl expose deployment hello --type=NodePort --port=80
+```
+crea un Service di tipo `NodePort` che rende accessibile il servizio tramite anche tramite una porta dei nodi del cluster.  
+Per visualizzare i Service `kubectl get services`.  
+
+Si usa poi il Port Forwarding per accedere al servizio:
+```bash
+kubectl port-forward service/hello 8080:80
+```
+il comando crea un tunnel che permette di inoltrare le richieste dalla porta 8080 della propria macchina alla 80 del Pod selezionato tramite il Service --> il server nginx è quindi accessibile tramite `http://localhost:8080`.
+
+Si mostra il meccanismo di *self-healing* eliminando manualmente uno dei pod:
+```bash
+kubectl delete pod <nome-pod>
+```
+Dato che il desired state definito dal Deployment prevede 3 replich --> Kubernetes rileva la presenza di un solo Pod e ne crea uno nuovo.
+
+Per eliminare le risorse create:
+```bash
+kubectl delete deployment hello
+kubectl delete service hello
+```
+### Pod Placement 
+Il **Pod Placement** è il processo di assegnazione dei Pod ai nodi del cluster. Questa attività è svolta dal **kube-scheduler** (scheduler di default di Kubernetes): questo monitora la presenza di nuovi Pod ancora non assegnati ad alcun nodo (*unscheduled Pods*) e, secondo una specifica politica, individua il nodo più adatto per ciascun Pod.
+
+In generale la politica adottata da Kubernetes per il placement è di tipo **euristico** e si articola in due fasi: **Filtering** e **Scoring**. 
+
+Un Pod ad es. potrebbe richiedere una certa quantità di CPU e RAM, presenza o meno di SSD, specifiche caratteristiche hardware... (questi requisiti possono anche essere espressi tramite le Label associate ai nodi). Se nessun nodo soddisfa i requisiti --> il Pod resta in stato **Pending** in attesa che un nodo che le soddisfi diventi disponibile.
+
+Lo scheduler assegna un punteggio ai nodi che hanno superato la fase di Filtering secondo diversi criteri (es. quantità di CPU disponibile o RAM, presenza sul nodo delle immagini dei container richieste dal Pod..) e il Pod viene assegnato al nodo con punteggio più alto. In caso di parità la scelta è *u.a.r.* tra i nodi con punteggio massimo.
+
+Le politiche di Filtering e Scoring possono essere configurate tramite **Scheduler Plugins**, e si può inoltre integrare politiche di placement personalizzate tramite un **Custom Scheduler**.  
+
+Altre politiche di placement sono affini a quelle già studiate parlando del problema del Bin Packing come **First Fit** per cui i nodi sono disposti in un certo ordine e il Pod è assegnato al primo nodo dotato di risorse sufficienti; o **Best fit** se si assegna al nodo che post-assegnazione lascia la minor quantità di risorse libere etc...
+
+Le principali limitazioni della politica di placement di default e delle altre euristiche considerate sono:
+- eventualità di **ambienti distribuiti geograficamente**: sono poco adatti in tal caso dato che le latenze di rete non sono trascurabili
+- non tengono conto del **consumo energetico e le emissioni associate alle sorgenti energetiche**
+- offrono un supporto limitato alla **sicurezza**
+- non considerano la presenza di **molteplici varianti dello stesso microservizio**
+
+### Kubernetes Autoscaling
+
+Kubernetes permette di fare autoscaling a diversi livelli dell'architettura: **Cluster auto-scaling**, **Horizontal Pod Autoscaling** e **Vertical Pod Autoscaling**.
+
+Ogni autoscaler opera secondo la logica di un **MAPE loop**, già visto parlando dei sistemi software autoadattativi.
+
+#### Cluster Autoscaler
+Il **Cluster Autoscaler** modifica dinamicamente il numero di nodi del cluster in base al carico di lavoro: **scale-out** per cui si aggiungono nodi quando alcuni Pod in stato **Pending**; **scale-in** se nodi sottoutilizzati per un certo periodo di tempo (a patto che i relativi Pod possano esser ricollocati su altri nodi).
+
+Una limitazione importante è che **le decisioni del Cluster Autoscaler si basano sulle richieste delle risorse dei Pod, e non sul loro effettivo utilizzo delle risorse al runtime** (es. se un Pod chiede 2 CPU ma in realtà ne usa mediamente 0.5, comunque l'autosceler considererà principalmente le 2 richieste...)
+
+Per effettuare lo scaling del cluster inoltre bisogna ovviamente avere un'infrastruttura sottostante che supporti il provisioning dinamico di nodi (ad es. un cloud provider).  
+Una possibile alternativa al Cluster Autoscaler è **Karpenter**, che permette anche di scegliere il tipo di nodi da creare in base alle caratteristiche dei Pod da schedulare (es. tipo di CPU, RAM, GPU, SSD etc...).
+
+#### Vertical Pod Autoscaler VPA e Horizontal Pod Autoscaler HPA
+Il **VPA** modifica le quantità di risorse assegnate ai Pod dinamicamente, in particolare CPU e RAM. Le decisioni di scaling sono prese in base allo **storico** dell'uso delle risorse da parte dei Pod.
+
+Si usa in particolare un **Decaying Histogram**, un istogramma nel quale le osservazioni più recenti hanno peso maggiore rispetto alle più vecchie. 
+
+Nelle versioni più recenti un importante miglioramento è stato l'**in-place Resource Updates**, i.e. la possiblità di modificare le risorse senza dover necessariamente ricreare il Pod. Se l'aggiornamento in-place non è possibile (es. a causa dell'insufficienza di risorse sul nodo) --> il VPA può ricorrere all'**eviction** del Pod e quindi alla sua ricreazione con relativa nuova configurazione.
+
+---
+
+L'**HPA** modifica dinamicamente il numero di repliche dei pd di un Deployment o di un StatefulSet (oggetto Kubernetes usato per gestire applicazioni stateful).
+
+L'HPA acquisisce periodicamente le metriche legate ai Pod (tipicamente tramite un Metrics Server), analizza i valori osservati e aggiorna eventualmente il numero desiderato di repliche, creando nuovi Pod senza interferire con quelli già in esecuzione in caso di scale-out o eliminando Pod in caso di scale-in.
+
+L'HPA è eseguito all'interno del **kube-controller-manager**.
+
+La politica adottata è di tipo euristico ed è un tipo di politica **threshold-based** già vista nella prima parte del corso; il numero desiderato di repliche si determina con la formula:
+$$N_{\text{desired}} = \lceil  N_{\text{current}} \cdot \frac{M_{\text{current}}}{M_{\text{target}}}\rceil$$
+es. supponiamo di avere 1 replica attiva, 90% di CPU usata e un target del 70% --> otteniamo:
+$$N_{\text{desired}} = \lceil 1 \cdot \frac{90}{70}\rceil =  \lceil 1.2857 \rceil =  2$$
+per cui viene creata una nuova replica.
+
+Come già visto studiando le politiche reattive di scaling, un problema possibile di questi approcci è la possibile **instabilità del sistema** se le operazioni di scaling sono troppo frequenti --> per limitare le oscillazioni dle numero di repliche, Kubernetes introduce una **stabilization time window**.
+
+### Kubernetes Distributions and useful tools
+Esistono diverse modalità per usare Kubernetes:
+- **Vanilla**: versione originaledi Kubernetes (*upstream Kubernetes*). Si può installare ad es. via `kubeadm`
+- **Distribuzioni pure**: distribuzioni precompilate di Kubernetes che ne semplificano l'installazione (es. Charmed Kubernetes)
+- **Plus Distributions**: integrano Kubernetes con altre tecnologie come i Container Runtime, SO e componenti aggiuntivi del Control Plane (es. Red Hat OpenShift, Rancher)
+- **Kubernetes as a Service** se offerto come servizio gestito da un cloud provider (es. Amazon EKS, Google GKE, Azure AKS)
+- **Limited-purpose Distributiions** per distro orientate a specifici scenari d'uso (es. per local development e testing Docker Desktop, kind, Minikube; per ambienti con risorse limitate, Edge e IoT ci sono MicroK8s, K3s...).  
+  Per il progetto, al fine di sperimentare Kubernetes su una singola macchina, si consiglia in particolare **kind** e **Minikube**.
+
+Oltre a `kubectl` esistono altri due principali strumenti utili:
+- **Metrics Server** per raccogliere metriche legate alle risorse usate dai container. In particolare:
+  1. raccoglie le metriche dai kubelet presenti nei Woker Nodes
+  2. le rende disponibili via Metrics API del kube-apiserver
+  3. permette ai componenti di autoscaling, come HPA e VPA, di usarle
+- **Helm**: si tratta di un Package Manager in Kubernetes, usato per automatizzare e semplificare la gestione del ciclo di vita delle applicazioni.  
+  In particolare consente di organizzare le configurazioni dei Deployment in pacchetti riutilizzabili detti **helm charts**.
+
+  
