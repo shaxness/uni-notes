@@ -603,3 +603,11 @@ Considerare lo scenario in cui ogni agente può controllare più di un arco del 
 I pesi degli archi controllati dall'agente sono informazioni private e la sua valutazione rispetto a una soluzione è pari alla somma dei pesi reali dei propri archi selezionati.
 
 È possibile utilizzare i meccanismi VCG? È possibile utilizzare i meccanismi OP?
+
+---
+
+Recappino da OP in poi
+
+<img src="imgs/5_20.png" width="400">
+
+<img src="imgs/5_21.png" width="400">
