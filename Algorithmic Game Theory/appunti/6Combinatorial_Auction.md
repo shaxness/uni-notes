@@ -164,3 +164,141 @@ NB. è sufficiente dimostrare l'implicazione "se pago e vinco a maggior ragione 
 <img src="imgs/6_4.png" width="400">
 
 #### Calcolo dei pagamenti
+Avendo dimostrato la monotonia, possiamo costruire un meccanismo truthful usando i pagamenti di soglia.
+
+Rimane ora quindi da capire come calcolare in modo efficiente la soglia $\theta_i$ per ogni vincitore.  
+
+Consideriamo un agente vincitore $i \in W$ e procediamo come segue:
+- rimuoviamo l'agente $i$
+- eseguiamo nuovamente l'algoritmo greedy sugli agenti rimanenti
+- individuiamo il primo agente $j$ selezionato dall'algoritmo tale per cui
+  $$S_j \cap S_i \neq \emptyset$$
+
+ossia l'agente $j$ costituisce il primo ostacolo nella selezione di $i$, infatti:
+- se $i$ si trova prima di $j$ nell'ordinamento --> viene selezionato
+- se invece si trova dopo $j$, allora non viene selezionato dato che alcuni degli oggetti che richiede sono stati già assegnati
+
+<img src="imgs/6_5.png" width="400">
+
+La soglia quindi corrisponde proprio al valore per cui i due agenti si equivalgono nell'ordinamento (se appena superiore, allora $i$ viene scelto prima di $j$, se appena inferiore no):
+$$\frac{\theta_i}{\sqrt{|S_i|}} = \frac{r_j}{\sqrt{|S_j|}}$$
+Ricaviamo così la soglia:
+$$\boxed{p_i = \theta_i = r_j \frac{\sqrt{|S_i|}}{\sqrt{|S_j|}}}$$
+Se non esiste alcun agente $j$ che entra in conflitto con $i$ --> la soglia è 0.
+
+Anche in questo caso si osserva esplicitamente che il pagamento dipende solo dalle dichiarazioni degli altri agenti e non da quella del vincitore stesso. 
+
+Inoltre il calcolo dei pagamenti è chiaramente polinomiale dato che è sufficiente rieseguire l'algoritmo greedy per ogni vincitore.
+
+#### Dimostrazione del fattore di approssimazione
+> **Teorema**: L'algoritmo greedy garantisce un fattore di approssimazione pari a $\sqrt{m}$, dove $m$ è il numero di oggetti.
+
+(ricordiamo che il fattore di approssimazione limite per CA è $m^{\frac{1}{2} - \varepsilon}$, quindi il nostro algoritmo greedy è ottimo fino a un fattore costante).
+
+Per la dimostrazione, indichiamo con:
+- $W$ l'insieme dei vincitori selezionati dall'algoritmo greedy
+- $OPT$ l'insieme dei vincitori della soluzione ottima
+
+Entrambe le soluzioni sono calcolate rispetto ai tipi dichiarati. Per ogni agente $i \in W$ definiamo:
+$$OPT_i = \{j \in OPT : j \ge i \land S_j \cap S_i \neq \emptyset\}$$
+ossia $OPT_i$ contiene gli agenti della soluzione ottima che:
+- si trovano nella stessa posizione di $i$ o successiva nell'ordinamento (attenzione al fatto che con ordinamento si fa sempre riferimento alla lista del greedy!)
+- richiedono almeno un oggetto in comune con $i$
+
+(NB. verrebbe spontaneo pensare che se ho $i$ e poi $j$ ed entrano in conflitto allora non possono entrambi far parte di una soluzione ammissibile, tantomeno della soluzione ottima. Il punto infatti è che nella definizione di $OPT_i$ è che $i$ non appartiene necessariamente alla soluzione ottima $OPT$: se ci sono agenti al di là di $i$ che fanno parte di $OPT_i$ allora $i$ non può essere parte di $OPT$ e in più quegli agenti non devono essere in conflitto tra loro.  
+Quindi in definitiva o $i$ appartiene a $OPT$ e $OPT_i = \{i\}$ oppure $i$ non appartiene a $OPT$ (ma potrebbe essere vincitore secondo il greedy) e allora $OPT_i$ contiene tutti gli agenti della soluzione ottima che entrano in conflitto con $i$).
+
+L'idea è quella di associare ad ogni vincitore greedy gli agenti della soluzione ottima con cui il vincitore entra in conflitto.  
+Ogni agente $j \in OPT$:
+- è stato selezionato anche dall'algoritmo greedy --> appartiene a $OPT_j$
+- oppure è stato scartato **dal greedy** perché un precedente agente $i \in W$ richiedeva almeno uno dei suoi oggetti --> appartiene a $OPT_i$
+
+Possiamo quindi scrivere:
+$$OPT = \bigcup_{i \in W} OPT_i$$
+dove gli insiemi $OPT_i$ non sono necessariamente disgiunti.
+
+Il passaggio fondamentale a questo punto è dimostrare che, per ogni agente $i \in W$:
+$$\boxed{\sum_{j \in OPT_i} r_j \le \sqrt{m} r_i}$$
+ossia che il valore complessivo degli agenti ottimi associati a $i$ non supera $\sqrt{m}$ volte il valore dell'agente $i$ selezionato dal greedy.  
+Dimostrando questa proprietà, sarà immediato dimostrare il fattore d'approssimazione complessivo.
+
+Per definizione di $OPT_i$, ogni agente $j \in OPT_i$ si trova nell'ordinamento nella stessa posizione di $i$ o successivamente, quindi:
+$$\frac{r_i}{\sqrt{|S_i|}} \ge \frac{r_j}{\sqrt{|S_j|}}$$
+da cui otteniamo:
+$$r_j \le r_i \frac{\sqrt{|S_j|}}{\sqrt{|S_i|}}$$
+Sommando per ogni agente appartenente a $OPT_i$:
+$$\sum_{j \in OPT_i} r_j \le \frac{r_i}{\sqrt{|S_i|}} \sum_{j \in OPT_i} \sqrt{|S_j|}$$
+
+---
+
+A questo punto applichiamo la disuguaglianza di Cauchy-Schwarz:
+$$
+\boxed{
+\left|\sum_{j=1}^{k}a_jb_j\right|
+\leq
+\sqrt{\sum_{j=1}^{k}a_j^2}
+\sqrt{\sum_{j=1}^{k}b_j^2}
+}
+$$
+Nel nostro caso poniamo $a_j = 1$ e $b_j = \sqrt{|S_j|}$, quindi otteniamo:
+$$
+\sum_{j\in OPT_i}1\cdot\sqrt{|S_j|}
+\leq
+\sqrt{\sum_{j\in OPT_i}1^2}
+\sqrt{\sum_{j\in OPT_i}\left(\sqrt{|S_j|}\right)^2}
+$$
+e poiché 
+$$\sum_{j\in OPT_i}1^2 = |OPT_i| \quad \text{e} \quad \sum_{j\in OPT_i}\left(\sqrt{|S_j|}\right)^2 = \sum_{j\in OPT_i}|S_j|$$
+arriviamo a:
+$$\sum_{j \in OPT_i} \sqrt{|S_j|} \le \sqrt{|OPT_i|} \sqrt{\sum_{j \in OPT_i} |S_j|}$$
+Pertanto, tornando al bound sulla somma degli $r_j$ nell'insieme $OPT_i$:
+$$\sum_{j \in OPT_i} r_j \le \frac{r_i}{\sqrt{|S_i|}} \sqrt{|OPT_i|} \sqrt{\sum_{j \in OPT_i} |S_j|}$$
+A questo punto facciamo due osservazioni.
+
+**Prima osservazione**: 
+$$|OPT_i| \le |S_i|$$
+infatti, ciascun agente appartenente a $OPT_i$ richiede per definizione almeno un oggetto appartenente a $S_i$.  
+Ma dato che gli agenti in questione fanno parte della soluzione ottima --> non possono entrare in conflitto tra loro --> ognuno di essi deve entrare in conflitto con $i$ richiedendo un oggetto diverso dagli altri, quindi si spiega la disuguaglianza.
+
+<img src="imgs/6_6.png" width="400">
+
+**Seconda osservazione**:
+$$\sum_{j \in OPT_i} |S_j| \le m$$
+infatti gli insiemi richiesti dagli agenti nella soluzione ottima sono disgiunti e il numero complessivo di oggetti disponibili è $m$.
+
+Sostituendo queste due disuguaglianze:
+$$\sum_{j \in OPT_i} r_j \le \frac{r_i}{\sqrt{|S_i|}} \sqrt{|S_i|} \sqrt{m}$$
+e semplificando abbiamo ottenuto il risultato desiderato:
+$$\boxed{\sum_{j \in OPT_i} r_j \le \sqrt{m} r_i}$$
+
+---
+
+**Conclusione della dimostrazione**
+
+Poiché tutti gli agenti della soluzione ottima appartengono ad almeno uno degli insiemi $OPT_i$ (abbiamo infatti visto che $OPT = \bigcup_{i \in W} OPT_i$), possiamo scrivere:
+$$\sum_{j \in OPT} r_j \le \sum_{i \in W} \sum_{j \in OPT_i} r_j$$
+e sostituendo il bound appena dimostrato:
+$$\sum_{j \in OPT} r_j \le \sum_{i \in W} \sqrt{m} r_i = \sqrt{m} \sum_{i \in W} r_i$$
+Pertanto:
+$$\boxed{\frac{\sum_{j \in OPT} r_j}{\sum_{i \in W} r_i} \le \sqrt{m}}$$
+L'algoritmo greedy è quindi una $\sqrt{m}$-approssimazione per il problema delle Combinatorial Auctions.
+
+$\blacksquare$
+
+---
+
+Riguardo l'ultimo passaggio della dimostrazione, si dimostra la disuguaglianza con le dichiarazioni dell'ottimo al numeratore perché il problema è di massimizzazione e quindi il valore della soluzione ottima è maggiore o uguale a quello della soluzione calcolata dal greedy.
+
+In conclusione, abbiamo costruito un meccanismo per le CA che è:
+- **truthful** grazie alla monotonia dell'algoritmo e ai pagamenti di soglia
+- **computazionalmente efficiente** grazie alla complessità polinomiale dell'algoritmo greedy e del calcolo dei pagamenti
+- **approssimato** in quanto garantisce fattore di approssimazione pari a $\sqrt{m}$
+
+Inoltre, ricordando il teorema di inapprossimabilità $m^{\frac{1}{2} - \varepsilon}$, possiamo osservare che il fattore di approssimazione ottenuto è sostanzialmente il migliore possibile rispetto all'esponente di $m$.
+
+---
+
+Riguardo il fattore di approssimazione, questo non comporta la truthfulness o l'efficienza del meccanismo, ma garantisce che l'obiettivo del meccanismo (massimizzare il social welfare) sia raggiunto in maniera ragionevolmente buona, anche se non ottima.  
+Quindi con un meccanismo di questo tipo non è detto che massimizzeremo il social welfare (ciò comporterebbe la risoluzione di un problema NP-hard), ma possiamo comunque garantire che il social welfare ottenuto sia almeno $\frac{1}{\sqrt{m}}$ volte quello ottimo.
+
+Il concetto fondamentale della lezione è proprio che la caratterizzazione dei OP problems ci permette di superare i limiti computazionali di VCG, rinunciando all'ottimalità della soluzione ma mantenendo la truthfulness.
